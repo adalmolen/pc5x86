@@ -964,10 +964,11 @@ impl Machine {
         self.bus.dev.int_dirty = true;
     }
 
-    /// Relative host mouse motion (captured mouse) and buttons.
+    /// Relative host mouse motion (captured mouse; y grows downwards) and buttons.
     pub fn mouse_relative(&mut self, dx: f64, dy: f64, buttons: u8) {
         if self.bus.dev.kbc.mouse.enabled {
-            self.bus.dev.kbc.mouse_motion(dx.round() as i32, dy.round() as i32, buttons);
+            // PS/2 counts have y growing upwards
+            self.bus.dev.kbc.mouse_motion(dx.round() as i32, -dy.round() as i32, buttons);
         } else {
             self.bios.mouse.motion(dx, dy);
             self.bios.mouse.set_buttons(buttons);
