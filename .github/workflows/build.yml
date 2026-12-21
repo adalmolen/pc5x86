@@ -1,0 +1,121 @@
+name: build
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build (Apple Silicon and Intel)
+        run: |
+          cargo build --release --bin pc5x86 --target aarch64-apple-darwin
+          cargo build --release --bin pc5x86 --target x86_64-apple-darwin
+      - name: Make universal app
+        run: |
+          APP="dist/PC-5x86.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          lipo -create -output "$APP/Contents/MacOS/pc5x86" \
+            target/aarch64-apple-darwin/release/pc5x86 target/x86_64-apple-darwin/release/pc5x86
+          cp packaging/macos/Info.plist "$APP/Contents/Info.plist"
+          mkdir PC5x86.iconset
+          for s in 16 32 128 256 512; do
+            sips -z $s $s assets/icon.png --out PC5x86.iconset/icon_${s}x${s}.png >/dev/null
+            d=$((s*2)); sips -z $d $d assets/icon.png --out PC5x86.iconset/icon_${s}x${s}@2x.png >/dev/null
+          done
+          iconutil -c icns PC5x86.iconset -o "$APP/Contents/Resources/PC5x86.icns"
+          codesign --force --deep --sign - "$APP"
+          lipo -info "$APP/Contents/MacOS/pc5x86"
+          cp README.md dist/MANUAL.md
+          cd dist && ditto -c -k --keepParent "PC-5x86.app" ../pc5x86-macos-universal.zip
+          cd .. && zip -j pc5x86-macos-universal.zip dist/MANUAL.md
+      - name: Smoke test (headless boot without disks)
+        run: |
+          PC5X86_HOME=$RUNNER_TEMP/pc5x86 "dist/PC-5x86.app/Contents/MacOS/pc5x86" --headless --fast --seconds 4 --dump-text
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pc5x86-macos-universal
+          path: pc5x86-macos-universal.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --bin pc5x86
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+      - name: Zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/release/pc5x86.exe dist/
+          Copy-Item README.md dist/MANUAL.md
+          Compress-Archive -Path dist/* -DestinationPath pc5x86-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pc5x86-windows-x64
+          path: pc5x86-windows-x64.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - run: pip install ziglang && cargo install cargo-zigbuild
+      - name: Make zig available
+        run: |
+          mkdir -p "$HOME/bin"
+          printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' > "$HOME/bin/zig"
+          chmod +x "$HOME/bin/zig"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - run: packaging/linux/build-portable.sh
+      - run: PC5X86_HOME=$RUNNER_TEMP/pc5x86 dist/pc5x86-linux-x86_64/pc5x86 --headless --fast --seconds 4 --dump-text
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pc5x86-linux
+          path: dist/*.tar.gz
+
+  release:
+    # Only publish from main, never from a pull request or another branch.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Publish "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          cat > notes.md <<'NOTES'
+          PC-5x86 emulator (AMD Am5x86-133 mid-90s PC), ready to run:
+
+          - **macOS** (Apple Silicon and Intel, macOS 11+): `pc5x86-macos-universal.zip`
+          - **Windows** (10/11, 64-bit): `pc5x86-windows-x64.zip`
+          - **Linux** (glibc 2.17+): `pc5x86-linux-x86_64.tar.gz` or `pc5x86-linux-arm64.tar.gz`
+
+          Unpack and start. The manual (MANUAL.md) is included in every package.
+          NOTES
+          gh release create latest --target "${{ github.sha }}" --title "PC-5x86 (latest version)" \
+            --notes-file notes.md --latest \
+            art/pc5x86-macos-universal/pc5x86-macos-universal.zip \
+            art/pc5x86-windows-x64/pc5x86-windows-x64.zip \
+            art/pc5x86-linux/pc5x86-linux-x86_64.tar.gz \
+            art/pc5x86-linux/pc5x86-linux-arm64.tar.gz
