@@ -342,8 +342,11 @@ The only external libraries are minifb (window, a patched copy in
 * No synthesiser behind the MPU-401 MIDI port (use FM music).
 * The CD-ROM drive reads only; it cannot burn.
 * The network has no IPv6.
-* Speed: the processor is an interpreter; on a recent computer it runs
-  about as fast as a 486 at 25-50 MHz. Faster execution is being worked on.
+* Speed: the processor is an interpreter that counts 486 clock cycles. On a
+  2.1 GHz server core it runs CPU-heavy programs at about 80% of a real
+  Am5x86-133; a recent desktop or an Apple Silicon Mac should reach full
+  speed. If your computer is too slow, the emulated PC runs slower as a
+  whole (its clock slows down with it), so programs still behave correctly.
 
 ## Licenses
 
