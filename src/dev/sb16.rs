@@ -581,6 +581,11 @@ impl Sb16 {
     /// Mixed output (about 16-bit range) for one 44.1 kHz frame, including CD audio.
     pub fn sample(&mut self, out_rate: f64, cd: (i16, i16)) -> (f32, f32) {
         let (fl, fr) = self.opl.sample(out_rate);
+        if !self.active {
+            // The output stage is AC coupled: a level held after playback stops fades out.
+            self.out_l -= self.out_l / 256 + self.out_l.signum();
+            self.out_r -= self.out_r / 256 + self.out_r.signum();
+        }
         let m = &self.mixer;
         let (ml, mr) = (Self::vol5(m[0x30]), Self::vol5(m[0x31]));
         let (vl, vr) = (Self::vol5(m[0x32]), Self::vol5(m[0x33]));
