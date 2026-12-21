@@ -10,6 +10,7 @@ pub struct KbdState {
     alt_num: u16,
     /// consecutive INT 16h polls without a key (idle detection)
     pub poll_count: u64,
+    pub last_poll: u64,
 }
 
 // scan code -> (normal, shift, ctrl, alt)
@@ -200,7 +201,7 @@ pub fn process(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, sc: u8, _now: u64) -> u
         }
         return 0;
     }
-    if matches!(sc, 0x00 | 0xFA | 0xFE | 0xFF | 0xEE | 0xAA) {
+    if matches!(sc, 0x00 | 0xFA | 0xFE | 0xFF | 0xEE) {
         if sc == 0xFA {
             let v = bda8(c, bus, 0x97) | 0x10;
             set_bda8(c, bus, 0x97, v);

@@ -33,7 +33,7 @@ pub fn cycles_to_ns(c: u64) -> u64 {
 
 #[inline]
 pub fn ns_to_cycles(ns: u64) -> u64 {
-    ns * 2 / 15
+    (ns * 2).div_ceil(15)
 }
 
 /// Events for the frontend (drive sounds, LEDs).
@@ -633,11 +633,14 @@ impl Machine {
     pub fn reset(&mut self, cold: bool) {
         let cycles = self.cpu.cycles;
         self.cpu = Cpu::new();
+        self.cpu.reset();
         self.cpu.cycles = cycles;
         self.cpu.slow = if self.turbo { 0 } else { 4 };
-        self.bus.a20 = false;
+        // A20 is enabled at reset (the BIOS switches it off during POST),
+        // so the CPU can fetch the reset vector at FFFFFFF0
         self.bus.dev.port92 = 0;
-        self.bus.dev.kbc.a20 = false;
+        self.bus.dev.kbc.a20 = true;
+        self.bus.a20 = true;
         self.bus.dev.reset_request = false;
         if cold {
             self.bus.ram[0x472] = 0;
@@ -658,10 +661,15 @@ impl Machine {
             self.cpu.cycles = ns_to_cycles(until).max(self.cpu.cycles);
             return;
         }
+        let mut spins = 0u64;
         loop {
             let now = cycles_to_ns(self.cpu.cycles);
             if now >= until {
                 break;
+            }
+            spins += 1;
+            if self.trace && spins % 10_000_000 == 0 {
+                eprintln!("run: now={now} halted={} cs:eip={:04X}:{:08X} int_line={} dirty={} reset={} wake={:?}", self.cpu.halted, self.cpu.seg[crate::cpu::CS].sel, self.cpu.eip, self.bios.int_line, self.bus.dev.int_dirty, self.bus.dev.reset_request, self.bios.wake_at);
             }
             if now >= self.next_tick {
                 let Bus { ram, dev, .. } = &mut self.bus;

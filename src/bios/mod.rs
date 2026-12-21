@@ -313,7 +313,7 @@ impl Bios {
                 0xB4, 0x4F, // mov ah,4Fh
                 0xF9, // stc
                 0xCD, 0x15, // int 15h
-                0x73, 0x15, // jnc done
+                0x73, 0x13, // jnc done
                 0xE6, 0xE7, 0xEB, 0x01, 0x09, // svc 09 (AH = action)
                 0x80, 0xFC, 0x01, 0x75, 0x02, 0xCD, 0x1B, // cmp ah,1; jne; int 1Bh
                 0x80, 0xFC, 0x02, 0x75, 0x02, 0xCD, 0x05, // cmp ah,2; jne; int 05h
@@ -595,8 +595,18 @@ impl Bios {
                 }
                 None => {
                     cpu.set_flag(ZF, true);
-                    // programs polling INT 16h in a loop: let the host rest a bit
-                    self.kbd.poll_count += 1;
+                    // a program busy-waiting on INT 16h (the DOS prompt):
+                    // sleep until the next interrupt, like an idle real
+                    // machine would after HLT
+                    if now.saturating_sub(self.kbd.last_poll) < 300_000 {
+                        self.kbd.poll_count += 1;
+                    } else {
+                        self.kbd.poll_count = 0;
+                    }
+                    self.kbd.last_poll = now;
+                    if self.kbd.poll_count > 16 && cpu.eflags & IF != 0 {
+                        cpu.halted = true;
+                    }
                 }
             },
             0x02 => {
@@ -736,7 +746,9 @@ impl Bios {
     fn int15(&mut self, cpu: &mut Cpu, bus: &mut Bus, now: u64) {
         let f = ah(cpu);
         match f {
-            0x4F => {} // keyboard intercept: keep CF as is (key processed)
+            // keyboard intercept: the default handler lets the key through
+            // (CF=1); hooks in front of us may have changed the flags
+            0x4F => set_cf(cpu, true),
             0x24 => {
                 match al(cpu) {
                     0 => {

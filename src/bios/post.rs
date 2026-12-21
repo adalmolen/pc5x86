@@ -193,7 +193,7 @@ fn header(b: &mut Bios, c: &Cpu, bus: &mut Bus) {
     text(b, c, bus, 3, 1, "PC-5x86 486 PCI/ISA System BIOS", ATTR);
     text(b, c, bus, 5, 1, "AMD-X5-133 CPU at 133 MHz", ATTR);
     text(b, c, bus, 24, 0, "Press DEL to enter SETUP", ATTR);
-    text(b, c, bus, 24, 52, "12/15/95-SiS496-PC5x86-107", ATTR);
+    text(b, c, bus, 24, 52, "12/15/95-486PCI-PC5x86-107", ATTR);
 }
 
 fn mem_line(b: &mut Bios, c: &Cpu, bus: &mut Bus, kb: u32, ok: bool) {
@@ -214,7 +214,8 @@ fn drive_desc(bus: &mut Bus, ch: usize, unit: usize) -> String {
                 let a = d.ata().unwrap();
                 let mb = a.disk.size / (1024 * 1024);
                 let (cy, h, s) = disk::bios_geometry(a);
-                if host { format!("Host drive {mb}MB") } else { format!("LBA {mb}MB {cy}/{h}/{s}") }
+                let _ = (cy, h, s);
+                if host { format!("Host drive, {mb}MB") } else { format!("LBA, {mb}MB") }
             }
         }
     }

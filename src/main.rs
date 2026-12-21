@@ -25,6 +25,7 @@ struct Args {
     trace: bool,
     wav: Option<PathBuf>,
     boot: Option<u8>,
+    floppy_at: Vec<(f64, PathBuf)>,
 }
 
 fn usage() -> ! {
@@ -45,6 +46,7 @@ fn usage() -> ! {
          --fast               headless: no authentic disk delays\n\
          --type AT:TEXT       headless: type TEXT at AT seconds (^ = Enter)\n\
          --mouse AT:DX,DY,B   headless: move the mouse at AT seconds\n\
+         --floppy-at AT:IMAGE headless: change the diskette at AT seconds\n\
          --screenshot FILE    headless: save the screen as PPM at the end\n\
          --dump-text          headless: print the text screen at the end\n\
          --wav FILE           headless: record the sound output\n\
@@ -72,16 +74,19 @@ fn parse_args() -> Args {
         trace: false,
         wav: None,
         boot: None,
+        floppy_at: Vec::new(),
     };
     let mut it = std::env::args().skip(1);
+    // paths on the command line are relative to the current directory
+    let abs = |p: String| -> PathBuf { std::path::absolute(&p).unwrap_or_else(|_| PathBuf::from(p)) };
     while let Some(s) = it.next() {
         let mut val = || it.next().unwrap_or_else(|| usage());
         match s.as_str() {
             "--config" => a.config = Some(val().into()),
-            "--floppy-a" | "-a" => a.floppy_a = Some(val().into()),
-            "--cdrom" => a.cdrom = Some(val().into()),
-            "--hdd" => a.hdd = Some(val().into()),
-            "--host-dir" => a.host_dir = Some(val().into()),
+            "--floppy-a" | "-a" => a.floppy_a = Some(abs(val())),
+            "--cdrom" => a.cdrom = Some(abs(val())),
+            "--hdd" => a.hdd = Some(abs(val())),
+            "--host-dir" => a.host_dir = Some(abs(val())),
             "--no-host" => a.no_host = true,
             "--network" => a.network = true,
             "--headless" => a.headless = true,
@@ -107,6 +112,13 @@ fn parse_args() -> Args {
                     a.mouse_moves.push((t.parse().unwrap_or(0.0), n(0), n(1), n(2) as u8));
                 }
             }
+            "--floppy-at" => {
+                // "seconds:image" - change the diskette in headless runs
+                let v = val();
+                if let Some((t, p)) = v.split_once(':') {
+                    a.floppy_at.push((t.parse().unwrap_or(0.0), abs(p.to_string())));
+                }
+            }
             "--screenshot" => a.screenshot = Some(val().into()),
             "--dump-text" => a.dump_text = true,
             "--fast" => a.fast = true,
@@ -119,9 +131,9 @@ fn parse_args() -> Args {
                 }
                 let l = other.to_ascii_lowercase();
                 if l.ends_with(".iso") || l.ends_with(".cue") {
-                    a.cdrom = Some(other.into());
+                    a.cdrom = Some(abs(other.to_string()));
                 } else {
-                    a.floppy_a = Some(other.into());
+                    a.floppy_a = Some(abs(other.to_string()));
                 }
             }
         }
@@ -247,6 +259,14 @@ fn main() {
                 let when = (at * 1e9) as u64;
                 if when + step > t && when <= t {
                     m.mouse_relative(dx, dy, b);
+                }
+            }
+            for (at, p) in &args.floppy_at {
+                let when = (*at * 1e9) as u64;
+                if when + step > t && when <= t {
+                    if let Err(e) = m.insert_floppy(p) {
+                        eprintln!("pc5x86: diskette {}: {}", p.display(), e);
+                    }
                 }
             }
             m.periodic_host();

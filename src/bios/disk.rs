@@ -122,7 +122,8 @@ fn pace(b: &mut Bios, c: &mut Cpu, n: u8, now: u64) -> Pace {
     }
 }
 
-fn floppy_time(b: &mut Bios, c: &Cpu, bus: &mut Bus, unit: usize, cyl: u32, count: u32, write: bool) -> u64 {
+#[allow(clippy::too_many_arguments)]
+fn floppy_time(b: &mut Bios, c: &Cpu, bus: &mut Bus, unit: usize, cyl: u32, sector: u32, count: u32, write: bool) -> u64 {
     let dist = (cyl as i64 - b.disk.last_cyl[unit] as i64).unsigned_abs() as u32;
     b.disk.last_cyl[unit] = cyl;
     let spt = bus.dev.floppy[unit].as_ref().map(|d| d.spt).unwrap_or(18).max(1);
@@ -139,19 +140,26 @@ fn floppy_time(b: &mut Bios, c: &Cpu, bus: &mut Bus, unit: usize, cyl: u32, coun
     if !bus.dev.fdc.authentic {
         return 0;
     }
-    let rev_ms = 200.0; // 300 rpm
-    let mut ms = 0.0;
+    // 300 rpm: the requested sector passes the head at a time given by
+    // the disk's rotation, so consecutive sectors read without waiting
+    let rev: u64 = 200_000_000;
+    let st = rev / spt as u64;
+    let mut t = 0u64;
     if !motor_on {
-        ms += 500.0;
+        t += 500_000_000;
     }
     if dist > 0 {
-        ms += dist as f64 * 3.0 + 15.0;
+        t += dist as u64 * 3_000_000 + 15_000_000;
     }
-    ms += rev_ms / 2.0 + count as f64 * rev_ms / spt as f64;
+    let at = bus.dev.now + t;
+    let under = ((at % rev) / st) as u32;
+    let want = (sector.max(1) - 1) % spt;
+    let wait = (want + spt - under) % spt;
+    t += wait as u64 * st + count as u64 * st;
     if write {
-        ms += rev_ms / 2.0;
+        t += rev / 2;
     }
-    (ms * 1_000_000.0) as u64
+    t
 }
 
 fn hdd_time(b: &mut Bios, bus: &mut Bus, unit: usize, lba: u32, count: u32) -> u64 {
@@ -312,7 +320,7 @@ fn floppy(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8, unit: usize
                 Pace::Wait => return,
                 Pace::Done => {}
                 Pace::Fresh => {
-                    let t = floppy_time(b, c, bus, unit, cyl, count, write);
+                    let t = floppy_time(b, c, bus, unit, cyl, sec, count, write);
                     if t > 0 {
                         b.delay(c, n, now, t);
                         return;
