@@ -574,8 +574,15 @@ impl Sb16 {
 
     fn vol5(v: u8) -> f32 {
         // CT1745: 5-bit volume in bits 7-3, 2 dB steps from -62 dB
-        let n = (v >> 3) as f32;
-        if n == 0.0 { 0.0 } else { 10f32.powf((n - 31.0) * 2.0 / 20.0) }
+        static TABLE: std::sync::OnceLock<[f32; 32]> = std::sync::OnceLock::new();
+        let t = TABLE.get_or_init(|| {
+            let mut t = [0f32; 32];
+            for (n, e) in t.iter_mut().enumerate().skip(1) {
+                *e = 10f32.powf((n as f32 - 31.0) * 2.0 / 20.0);
+            }
+            t
+        });
+        t[(v >> 3) as usize]
     }
 
     /// Mixed output (about 16-bit range) for one 44.1 kHz frame, including CD audio.

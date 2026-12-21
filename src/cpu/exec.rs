@@ -105,7 +105,12 @@ impl Cpu {
 
     #[inline]
     pub(crate) fn rm_read(&mut self, bus: &mut Bus, ea: &Ea, sz: u8) -> R<u32> {
-        if ea.md == 3 { Ok(self.get_reg(ea.rm as usize, sz)) } else { self.rd(bus, ea.seg, ea.off, sz) }
+        if ea.md == 3 {
+            Ok(self.get_reg(ea.rm as usize, sz))
+        } else {
+            self.cycles += 1;
+            self.rd(bus, ea.seg, ea.off, sz)
+        }
     }
     /// Read a memory operand that is going to be written back (checks
     /// write access first like the CPU does for read-modify-write).
@@ -115,6 +120,17 @@ impl Cpu {
             return Ok(self.get_reg(ea.rm as usize, sz));
         }
         let lin = self.seg_check(ea.seg, ea.off, sz as u32, true)?;
+        self.cycles += 2;
+        if !self.ac_risk(lin, sz as u32)
+            && let Some(i) = self.tlb_ram(lin, sz as u32, true)
+        {
+            let m = &bus.ram;
+            return Ok(match sz {
+                1 => m[i] as u32,
+                2 => u16::from_le_bytes([m[i], m[i + 1]]) as u32,
+                _ => u32::from_le_bytes([m[i], m[i + 1], m[i + 2], m[i + 3]]),
+            });
+        }
         let u = self.cpl == 3;
         // probe write access on every page touched
         self.translate(bus, lin, true, u)?;
@@ -198,6 +214,7 @@ impl Cpu {
         if ok { Ok(()) } else { Err(ud()) }
     }
 
+    #[inline(always)]
     pub(crate) fn exec(&mut self, bus: &mut Bus) -> R<()> {
         let big = self.seg[CS].big();
         self.o32 = big;
@@ -205,10 +222,9 @@ impl Cpu {
         self.seg_ovr = None;
         self.rep = 0;
         self.lock = false;
-        let mut op;
+        let mut op = self.fetch8(bus)?;
         let mut n = 0;
-        loop {
-            op = self.fetch8(bus)?;
+        while IS_PREFIX[op as usize] {
             match op {
                 0x26 => self.seg_ovr = Some(ES),
                 0x2E => self.seg_ovr = Some(CS),
@@ -220,12 +236,13 @@ impl Cpu {
                 0x67 => self.a32 = !big,
                 0xF0 => self.lock = true,
                 0xF2 | 0xF3 => self.rep = op,
-                _ => break,
+                _ => {}
             }
             n += 1;
             if n >= 15 {
                 return Err(gp(0));
             }
+            op = self.fetch8(bus)?;
         }
         if self.lock && op != 0x0F {
             self.lock_check(bus, op)?;
@@ -233,7 +250,6 @@ impl Cpu {
         self.cycles += 1 + self.slow as u64;
         let osz = self.osz();
         match op {
-            // ---------------------------------------------------- ALU
             0x00..=0x3F if op & 7 < 6 => {
                 let aop = op >> 3;
                 match op & 7 {
@@ -278,28 +294,7 @@ impl Cpu {
                     }
                 }
             }
-            0x06 | 0x0E | 0x16 | 0x1E => {
-                let s = (op >> 3) as usize;
-                let v = self.seg[s].sel;
-                self.push_sreg(bus, v)?;
-            }
-            0x07 | 0x17 | 0x1F => {
-                let s = (op >> 3) as usize;
-                let sp = self.sp();
-                let v = self.rd16(bus, SS, sp)?;
-                // the new ESP is computed with the old stack size
-                let nsp = if self.stack32() { sp.wrapping_add(osz as u32) } else { (self.r[ESP] & 0xFFFF_0000) | (sp.wrapping_add(osz as u32) & 0xFFFF) };
-                self.load_seg(bus, s, v)?;
-                self.r[ESP] = nsp;
-                if s == SS {
-                    self.inhibit = true;
-                }
-            }
             0x0F => return self.exec_0f(bus),
-            0x27 => self.daa(),
-            0x2F => self.das(),
-            0x37 => self.aaa(),
-            0x3F => self.aas(),
             0x40..=0x47 => {
                 let i = (op & 7) as usize;
                 let v = self.get_reg(i, osz);
@@ -317,9 +312,257 @@ impl Cpu {
                 self.push(bus, v)?;
             }
             0x58..=0x5F => {
+                self.cycles += 3;
                 let v = self.pop(bus)?;
                 self.set_reg((op & 7) as usize, osz, v);
             }
+            0x70..=0x7F => {
+                let d = self.fetch8(bus)? as i8 as i32 as u32;
+                if self.cond(op & 0xF) {
+                    self.jump_near(self.eip.wrapping_add(d))?;
+                    self.cycles += 2;
+                }
+            }
+            0x80..=0x83 => {
+                let sz = if op & 1 == 0 { 1 } else { osz };
+                let ea = self.modrm(bus)?;
+                let a = if ea.reg == 7 { self.rm_read(bus, &ea, sz)? } else { self.rm_read_rmw(bus, &ea, sz)? };
+                let b = match op {
+                    0x80 | 0x82 => self.fetch8(bus)? as u32,
+                    0x81 => self.fetch_sz(bus, osz)?,
+                    _ => self.fetch8(bus)? as i8 as i32 as u32,
+                };
+                let r = self.alu(ea.reg, a, b, sz);
+                if ea.reg != 7 {
+                    self.rm_write(bus, &ea, sz, r)?;
+                }
+            }
+            0x84 | 0x85 => {
+                let sz = if op & 1 == 0 { 1 } else { osz };
+                let ea = self.modrm(bus)?;
+                let a = self.rm_read(bus, &ea, sz)?;
+                let b = self.get_reg(ea.reg as usize, sz);
+                self.alu(4, a, b, sz);
+            }
+            0x88..=0x8B => {
+                let sz = if op & 1 == 0 { 1 } else { osz };
+                let ea = self.modrm(bus)?;
+                if op & 2 == 0 {
+                    let v = self.get_reg(ea.reg as usize, sz);
+                    self.rm_write(bus, &ea, sz, v)?;
+                } else {
+                    let v = self.rm_read(bus, &ea, sz)?;
+                    self.set_reg(ea.reg as usize, sz, v);
+                }
+            }
+            0x8D => {
+                let ea = self.modrm(bus)?;
+                if ea.is_reg() {
+                    return Err(ud());
+                }
+                self.set_reg(ea.reg as usize, osz, ea.off);
+            }
+            0xA0..=0xA3 => {
+                let sz = if op & 1 == 0 { 1 } else { osz };
+                let off = if self.a32 { self.fetch32(bus)? } else { self.fetch16(bus)? as u32 };
+                let s = self.seg_or(DS);
+                if op & 2 == 0 {
+                    let v = self.rd(bus, s, off, sz)?;
+                    self.set_reg(EAX, sz, v);
+                } else {
+                    let v = self.get_reg(EAX, sz);
+                    self.wr(bus, s, off, sz, v)?;
+                }
+            }
+            0xA4..=0xA7 | 0xAA..=0xAF => {
+                let sz = if op & 1 == 0 { 1 } else { osz };
+                self.string_op(bus, op, sz)?;
+            }
+            0xA8 => {
+                let b = self.fetch8(bus)? as u32;
+                let a = self.r[EAX] & 0xFF;
+                self.alu(4, a, b, 1);
+            }
+            0xA9 => {
+                let b = self.fetch_sz(bus, osz)?;
+                let a = self.get_reg(EAX, osz);
+                self.alu(4, a, b, osz);
+            }
+            0xB0..=0xB7 => {
+                let v = self.fetch8(bus)?;
+                self.set_reg8((op & 7) as usize, v);
+            }
+            0xB8..=0xBF => {
+                let v = self.fetch_sz(bus, osz)?;
+                self.set_reg((op & 7) as usize, osz, v);
+            }
+            0xC0 | 0xC1 | 0xD0..=0xD3 => {
+                let sz = if op & 1 == 0 { 1 } else { osz };
+                let ea = self.modrm(bus)?;
+                let v = self.rm_read_rmw(bus, &ea, sz)?;
+                let cnt = match op {
+                    0xC0 | 0xC1 => self.fetch8(bus)? as u32,
+                    0xD0 | 0xD1 => 1,
+                    _ => self.r[ECX] & 0xFF,
+                };
+                let r = self.shift(ea.reg, v, cnt, sz);
+                if cnt & 0x1F != 0 {
+                    self.rm_write(bus, &ea, sz, r)?;
+                }
+                self.cycles += 1;
+            }
+            0xC2 | 0xC3 => {
+                let imm = if op == 0xC2 { self.fetch16(bus)? as u32 } else { 0 };
+                let t = self.pop(bus)?;
+                self.jump_near(t)?;
+                let sp = self.sp().wrapping_add(imm);
+                self.set_sp(sp);
+                self.cycles += 4;
+            }
+            0xC6 | 0xC7 => {
+                let sz = if op & 1 == 0 { 1 } else { osz };
+                let ea = self.modrm(bus)?;
+                let v = self.fetch_sz(bus, sz)?;
+                if ea.reg != 0 {
+                    return Err(ud());
+                }
+                self.rm_write(bus, &ea, sz, v)?;
+            }
+            0xE0..=0xE3 => {
+                let d = self.fetch8(bus)? as i8 as i32 as u32;
+                let take = if op == 0xE3 {
+                    self.counter() == 0
+                } else {
+                    let c = self.counter().wrapping_sub(1);
+                    self.set_counter(c);
+                    let c = if self.a32 { c } else { c & 0xFFFF };
+                    let z = self.eflags & ZF != 0;
+                    c != 0
+                        && match op {
+                            0xE0 => !z,
+                            0xE1 => z,
+                            _ => true,
+                        }
+                };
+                if take {
+                    self.jump_near(self.eip.wrapping_add(d))?;
+                    self.cycles += 2;
+                }
+            }
+            0xE8 => {
+                let d = self.fetch_sz(bus, osz)?;
+                let ret = self.eip;
+                let t = self.eip.wrapping_add(d);
+                let t = if self.o32 { t } else { t & 0xFFFF };
+                if t > self.seg[CS].limit {
+                    return Err(gp(0));
+                }
+                self.push(bus, ret)?;
+                self.eip = t;
+                self.cycles += 2;
+            }
+            0xE9 => {
+                let d = self.fetch_sz(bus, osz)?;
+                self.jump_near(self.eip.wrapping_add(d))?;
+                self.cycles += 2;
+            }
+            0xEB => {
+                let d = self.fetch8(bus)? as i8 as i32 as u32;
+                self.jump_near(self.eip.wrapping_add(d))?;
+                self.cycles += 2;
+            }
+            0xF6 | 0xF7 => {
+                let sz = if op == 0xF6 { 1 } else { osz };
+                let ea = self.modrm(bus)?;
+                self.group3(bus, &ea, sz)?;
+            }
+            0xFE => {
+                let ea = self.modrm(bus)?;
+                match ea.reg {
+                    0 | 1 => {
+                        let v = self.rm_read_rmw(bus, &ea, 1)?;
+                        let r = if ea.reg == 0 { self.inc(v, 1) } else { self.dec(v, 1) };
+                        self.rm_write(bus, &ea, 1, r)?;
+                    }
+                    _ => return Err(ud()),
+                }
+            }
+            0xFF => {
+                let ea = self.modrm(bus)?;
+                match ea.reg {
+                    0 | 1 => {
+                        let v = self.rm_read_rmw(bus, &ea, osz)?;
+                        let r = if ea.reg == 0 { self.inc(v, osz) } else { self.dec(v, osz) };
+                        self.rm_write(bus, &ea, osz, r)?;
+                    }
+                    2 => {
+                        let t = self.rm_read(bus, &ea, osz)?;
+                        let ret = self.eip;
+                        let t = if self.o32 { t } else { t & 0xFFFF };
+                        if t > self.seg[CS].limit {
+                            return Err(gp(0));
+                        }
+                        self.push(bus, ret)?;
+                        self.eip = t;
+                        self.cycles += 3;
+                    }
+                    3 | 5 => {
+                        if ea.is_reg() {
+                            return Err(ud());
+                        }
+                        let off = self.rd(bus, ea.seg, ea.off, osz)?;
+                        let sel = self.rd16(bus, ea.seg, ea.off.wrapping_add(osz as u32))?;
+                        if ea.reg == 3 {
+                            self.call_far(bus, sel, off)?;
+                        } else {
+                            self.jmp_far(bus, sel, off)?;
+                        }
+                        self.cycles += 15;
+                    }
+                    4 => {
+                        let t = self.rm_read(bus, &ea, osz)?;
+                        self.jump_near(t)?;
+                        self.cycles += 3;
+                    }
+                    6 => {
+                        let v = self.rm_read(bus, &ea, osz)?;
+                        self.push(bus, v)?;
+                    }
+                    _ => return Err(ud()),
+                }
+            }
+            _ => return self.exec_cold(bus, op),
+        }
+        Ok(())
+    }
+
+    /// Less frequent one-byte opcodes, kept out of [`Cpu::exec`] so that
+    /// the hot path stays small.
+    #[inline(never)]
+    fn exec_cold(&mut self, bus: &mut Bus, op: u8) -> R<()> {
+        let osz = self.osz();
+        match op {
+            0x06 | 0x0E | 0x16 | 0x1E => {
+                let s = (op >> 3) as usize;
+                let v = self.seg[s].sel;
+                self.push_sreg(bus, v)?;
+            }
+            0x07 | 0x17 | 0x1F => {
+                let s = (op >> 3) as usize;
+                let sp = self.sp();
+                let v = self.rd16(bus, SS, sp)?;
+                // the new ESP is computed with the old stack size
+                let nsp = if self.stack32() { sp.wrapping_add(osz as u32) } else { (self.r[ESP] & 0xFFFF_0000) | (sp.wrapping_add(osz as u32) & 0xFFFF) };
+                self.load_seg(bus, s, v)?;
+                self.r[ESP] = nsp;
+                if s == SS {
+                    self.inhibit = true;
+                }
+            }
+            0x27 => self.daa(),
+            0x2F => self.das(),
+            0x37 => self.aaa(),
+            0x3F => self.aas(),
             0x60 => {
                 // PUSHA: check the whole frame first
                 let orig = self.r[ESP];
@@ -391,34 +634,6 @@ impl Cpu {
                 self.check_io(bus, port, sz)?;
                 self.string_op(bus, op, sz)?;
             }
-            0x70..=0x7F => {
-                let d = self.fetch8(bus)? as i8 as i32 as u32;
-                if self.cond(op & 0xF) {
-                    self.jump_near(self.eip.wrapping_add(d))?;
-                    self.cycles += 2;
-                }
-            }
-            0x80..=0x83 => {
-                let sz = if op & 1 == 0 { 1 } else { osz };
-                let ea = self.modrm(bus)?;
-                let a = if ea.reg == 7 { self.rm_read(bus, &ea, sz)? } else { self.rm_read_rmw(bus, &ea, sz)? };
-                let b = match op {
-                    0x80 | 0x82 => self.fetch8(bus)? as u32,
-                    0x81 => self.fetch_sz(bus, osz)?,
-                    _ => self.fetch8(bus)? as i8 as i32 as u32,
-                };
-                let r = self.alu(ea.reg, a, b, sz);
-                if ea.reg != 7 {
-                    self.rm_write(bus, &ea, sz, r)?;
-                }
-            }
-            0x84 | 0x85 => {
-                let sz = if op & 1 == 0 { 1 } else { osz };
-                let ea = self.modrm(bus)?;
-                let a = self.rm_read(bus, &ea, sz)?;
-                let b = self.get_reg(ea.reg as usize, sz);
-                self.alu(4, a, b, sz);
-            }
             0x86 | 0x87 => {
                 let sz = if op & 1 == 0 { 1 } else { osz };
                 let ea = self.modrm(bus)?;
@@ -426,17 +641,6 @@ impl Cpu {
                 let b = self.get_reg(ea.reg as usize, sz);
                 self.rm_write(bus, &ea, sz, b)?;
                 self.set_reg(ea.reg as usize, sz, a);
-            }
-            0x88..=0x8B => {
-                let sz = if op & 1 == 0 { 1 } else { osz };
-                let ea = self.modrm(bus)?;
-                if op & 2 == 0 {
-                    let v = self.get_reg(ea.reg as usize, sz);
-                    self.rm_write(bus, &ea, sz, v)?;
-                } else {
-                    let v = self.rm_read(bus, &ea, sz)?;
-                    self.set_reg(ea.reg as usize, sz, v);
-                }
             }
             0x8C => {
                 let ea = self.modrm(bus)?;
@@ -449,13 +653,6 @@ impl Cpu {
                 } else {
                     self.wr16(bus, ea.seg, ea.off, v as u16)?;
                 }
-            }
-            0x8D => {
-                let ea = self.modrm(bus)?;
-                if ea.is_reg() {
-                    return Err(ud());
-                }
-                self.set_reg(ea.reg as usize, osz, ea.off);
             }
             0x8E => {
                 let ea = self.modrm(bus)?;
@@ -539,63 +736,6 @@ impl Cpu {
                 let f = (self.eflags & 0xD5) | 2;
                 self.set_reg8(4, f as u8);
             }
-            0xA0..=0xA3 => {
-                let sz = if op & 1 == 0 { 1 } else { osz };
-                let off = if self.a32 { self.fetch32(bus)? } else { self.fetch16(bus)? as u32 };
-                let s = self.seg_or(DS);
-                if op & 2 == 0 {
-                    let v = self.rd(bus, s, off, sz)?;
-                    self.set_reg(EAX, sz, v);
-                } else {
-                    let v = self.get_reg(EAX, sz);
-                    self.wr(bus, s, off, sz, v)?;
-                }
-            }
-            0xA4..=0xA7 | 0xAA..=0xAF => {
-                let sz = if op & 1 == 0 { 1 } else { osz };
-                self.string_op(bus, op, sz)?;
-            }
-            0xA8 => {
-                let b = self.fetch8(bus)? as u32;
-                let a = self.r[EAX] & 0xFF;
-                self.alu(4, a, b, 1);
-            }
-            0xA9 => {
-                let b = self.fetch_sz(bus, osz)?;
-                let a = self.get_reg(EAX, osz);
-                self.alu(4, a, b, osz);
-            }
-            0xB0..=0xB7 => {
-                let v = self.fetch8(bus)?;
-                self.set_reg8((op & 7) as usize, v);
-            }
-            0xB8..=0xBF => {
-                let v = self.fetch_sz(bus, osz)?;
-                self.set_reg((op & 7) as usize, osz, v);
-            }
-            0xC0 | 0xC1 | 0xD0..=0xD3 => {
-                let sz = if op & 1 == 0 { 1 } else { osz };
-                let ea = self.modrm(bus)?;
-                let v = self.rm_read_rmw(bus, &ea, sz)?;
-                let cnt = match op {
-                    0xC0 | 0xC1 => self.fetch8(bus)? as u32,
-                    0xD0 | 0xD1 => 1,
-                    _ => self.r[ECX] & 0xFF,
-                };
-                let r = self.shift(ea.reg, v, cnt, sz);
-                if cnt & 0x1F != 0 {
-                    self.rm_write(bus, &ea, sz, r)?;
-                }
-                self.cycles += 1;
-            }
-            0xC2 | 0xC3 => {
-                let imm = if op == 0xC2 { self.fetch16(bus)? as u32 } else { 0 };
-                let t = self.pop(bus)?;
-                self.jump_near(t)?;
-                let sp = self.sp().wrapping_add(imm);
-                self.set_sp(sp);
-                self.cycles += 4;
-            }
             0xC4 | 0xC5 => {
                 let ea = self.modrm(bus)?;
                 if ea.is_reg() {
@@ -606,15 +746,6 @@ impl Cpu {
                 self.load_seg(bus, if op == 0xC4 { ES } else { DS }, sel)?;
                 self.set_reg(ea.reg as usize, osz, off);
                 self.cycles += 5;
-            }
-            0xC6 | 0xC7 => {
-                let sz = if op & 1 == 0 { 1 } else { osz };
-                let ea = self.modrm(bus)?;
-                let v = self.fetch_sz(bus, sz)?;
-                if ea.reg != 0 {
-                    return Err(ud());
-                }
-                self.rm_write(bus, &ea, sz, v)?;
             }
             0xC8 => {
                 let size = self.fetch16(bus)? as u32;
@@ -685,27 +816,6 @@ impl Cpu {
             0xD8..=0xDF => {
                 self.fpu_exec(bus, op)?;
             }
-            0xE0..=0xE3 => {
-                let d = self.fetch8(bus)? as i8 as i32 as u32;
-                let take = if op == 0xE3 {
-                    self.counter() == 0
-                } else {
-                    let c = self.counter().wrapping_sub(1);
-                    self.set_counter(c);
-                    let c = if self.a32 { c } else { c & 0xFFFF };
-                    let z = self.eflags & ZF != 0;
-                    c != 0
-                        && match op {
-                            0xE0 => !z,
-                            0xE1 => z,
-                            _ => true,
-                        }
-                };
-                if take {
-                    self.jump_near(self.eip.wrapping_add(d))?;
-                    self.cycles += 2;
-                }
-            }
             0xE4 | 0xE5 | 0xEC | 0xED => {
                 let sz = if op & 1 == 0 { 1 } else { osz };
                 let port = if op < 0xE8 { self.fetch8(bus)? as u16 } else { self.r[EDX] as u16 };
@@ -731,33 +841,11 @@ impl Cpu {
                 }
                 self.cycles += 40;
             }
-            0xE8 => {
-                let d = self.fetch_sz(bus, osz)?;
-                let ret = self.eip;
-                let t = self.eip.wrapping_add(d);
-                let t = if self.o32 { t } else { t & 0xFFFF };
-                if t > self.seg[CS].limit {
-                    return Err(gp(0));
-                }
-                self.push(bus, ret)?;
-                self.eip = t;
-                self.cycles += 2;
-            }
-            0xE9 => {
-                let d = self.fetch_sz(bus, osz)?;
-                self.jump_near(self.eip.wrapping_add(d))?;
-                self.cycles += 2;
-            }
             0xEA => {
                 let off = self.fetch_sz(bus, osz)?;
                 let sel = self.fetch16(bus)?;
                 self.jmp_far(bus, sel, off)?;
                 self.cycles += 12;
-            }
-            0xEB => {
-                let d = self.fetch8(bus)? as i8 as i32 as u32;
-                self.jump_near(self.eip.wrapping_add(d))?;
-                self.cycles += 2;
             }
             0xF1 => {
                 // ICEBP: single step trap through IDT vector 1
@@ -770,11 +858,6 @@ impl Cpu {
                 self.halted = true;
             }
             0xF5 => self.eflags ^= CF,
-            0xF6 | 0xF7 => {
-                let sz = if op == 0xF6 { 1 } else { osz };
-                let ea = self.modrm(bus)?;
-                self.group3(bus, &ea, sz)?;
-            }
             0xF8 => self.eflags &= !CF,
             0xF9 => self.eflags |= CF,
             0xFA | 0xFB => {
@@ -796,61 +879,6 @@ impl Cpu {
             }
             0xFC => self.eflags &= !DF,
             0xFD => self.eflags |= DF,
-            0xFE => {
-                let ea = self.modrm(bus)?;
-                match ea.reg {
-                    0 | 1 => {
-                        let v = self.rm_read_rmw(bus, &ea, 1)?;
-                        let r = if ea.reg == 0 { self.inc(v, 1) } else { self.dec(v, 1) };
-                        self.rm_write(bus, &ea, 1, r)?;
-                    }
-                    _ => return Err(ud()),
-                }
-            }
-            0xFF => {
-                let ea = self.modrm(bus)?;
-                match ea.reg {
-                    0 | 1 => {
-                        let v = self.rm_read_rmw(bus, &ea, osz)?;
-                        let r = if ea.reg == 0 { self.inc(v, osz) } else { self.dec(v, osz) };
-                        self.rm_write(bus, &ea, osz, r)?;
-                    }
-                    2 => {
-                        let t = self.rm_read(bus, &ea, osz)?;
-                        let ret = self.eip;
-                        let t = if self.o32 { t } else { t & 0xFFFF };
-                        if t > self.seg[CS].limit {
-                            return Err(gp(0));
-                        }
-                        self.push(bus, ret)?;
-                        self.eip = t;
-                        self.cycles += 3;
-                    }
-                    3 | 5 => {
-                        if ea.is_reg() {
-                            return Err(ud());
-                        }
-                        let off = self.rd(bus, ea.seg, ea.off, osz)?;
-                        let sel = self.rd16(bus, ea.seg, ea.off.wrapping_add(osz as u32))?;
-                        if ea.reg == 3 {
-                            self.call_far(bus, sel, off)?;
-                        } else {
-                            self.jmp_far(bus, sel, off)?;
-                        }
-                        self.cycles += 15;
-                    }
-                    4 => {
-                        let t = self.rm_read(bus, &ea, osz)?;
-                        self.jump_near(t)?;
-                        self.cycles += 3;
-                    }
-                    6 => {
-                        let v = self.rm_read(bus, &ea, osz)?;
-                        self.push(bus, v)?;
-                    }
-                    _ => return Err(ud()),
-                }
-            }
             _ => return Err(ud()),
         }
         Ok(())
@@ -1190,7 +1218,25 @@ impl Cpu {
             return Ok(());
         }
         let mut budget = 4096;
+        let fast = rep && step == sz as u32 && matches!(op, 0xA4 | 0xA5 | 0xAA | 0xAB);
         loop {
+            if fast {
+                let n = self.rep_fast(bus, op, sz, src, amask, budget);
+                if n > 0 {
+                    self.cycles += n as u64;
+                    let c = self.counter().wrapping_sub(n) & amask;
+                    self.set_counter(c);
+                    if c == 0 {
+                        return Ok(());
+                    }
+                    budget -= n;
+                    if budget == 0 {
+                        self.eip = self.eip_start;
+                        return Ok(());
+                    }
+                    continue;
+                }
+            }
             let si = self.r[ESI] & amask;
             let di = self.r[EDI] & amask;
             match op {
@@ -1262,6 +1308,58 @@ impl Cpu {
                 return Ok(());
             }
         }
+    }
+
+    /// Forward REP MOVS/STOS on plain RAM: run as many elements as fit
+    /// in the current pages without any fault or wrap. Returns the number
+    /// of elements done (0 = use the element-by-element path).
+    fn rep_fast(&mut self, bus: &mut Bus, op: u8, sz: u8, src: usize, amask: u32, max: u32) -> u32 {
+        let szu = sz as u32;
+        let cnt = self.counter() & amask;
+        let di = self.r[EDI] & amask;
+        let dlin = self.seg[ES].base.wrapping_add(di);
+        let mut n = cnt.min(max).min((0x1000 - (dlin & 0xFFF)) / szu).min((amask - di) / szu + 1);
+        let movs = op & 0xFE == 0xA4;
+        let si = self.r[ESI] & amask;
+        if movs {
+            let slin = self.seg[src].base.wrapping_add(si);
+            n = n.min((0x1000 - (slin & 0xFFF)) / szu).min((amask - si) / szu + 1);
+        }
+        if n == 0 || (szu > 1 && self.ac_on()) {
+            return 0;
+        }
+        let len = n * szu;
+        let Ok(dl) = self.seg_check(ES, di, len, true) else { return 0 };
+        let Some(d) = self.tlb_ram(dl, len, true) else { return 0 };
+        let len = len as usize;
+        if movs {
+            let Ok(sl) = self.seg_check(src, si, n * szu, false) else { return 0 };
+            let Some(s) = self.tlb_ram(sl, n * szu, false) else { return 0 };
+            if d <= s || d >= s + len {
+                // same result as an element-by-element forward copy
+                bus.ram.copy_within(s..s + len, d);
+            } else {
+                let z = sz as usize;
+                for k in (0..len).step_by(z) {
+                    for j in 0..z {
+                        bus.ram[d + k + j] = bus.ram[s + k + j];
+                    }
+                }
+            }
+            self.r[ESI] = (self.r[ESI] & !amask) | (si.wrapping_add(n * szu) & amask);
+        } else {
+            let v = self.r[EAX].to_le_bytes();
+            let z = sz as usize;
+            if z == 1 {
+                bus.ram[d..d + len].fill(v[0]);
+            } else {
+                for k in (0..len).step_by(z) {
+                    bus.ram[d + k..d + k + z].copy_from_slice(&v[..z]);
+                }
+            }
+        }
+        self.r[EDI] = (self.r[EDI] & !amask) | (di.wrapping_add(n * szu) & amask);
+        n
     }
 
     #[inline]
@@ -1670,3 +1768,14 @@ impl Cpu {
         sign(1)
     }
 }
+
+static IS_PREFIX: [bool; 256] = {
+    let mut t = [false; 256];
+    let p = [0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, 0x66, 0x67, 0xF0, 0xF2, 0xF3];
+    let mut i = 0;
+    while i < p.len() {
+        t[p[i]] = true;
+        i += 1;
+    }
+    t
+};

@@ -679,42 +679,119 @@ impl Cpu {
         Ok(())
     }
 
-    #[inline]
+    /// Fast path: host RAM index for an access of `len` bytes at `lin`
+    /// that stays inside one page whose TLB entry allows `need` and maps
+    /// plain RAM.
+    #[inline(always)]
+    pub(crate) fn tlb_ram(&self, lin: u32, len: u32, write: bool) -> Option<usize> {
+        if (lin & 0xFFF) > 0x1000 - len {
+            return None;
+        }
+        let user = self.cpl == 3;
+        let need: u8 = 16 | match (write, user) {
+            (false, false) => 1,
+            (true, false) => 2,
+            (false, true) => 4,
+            (true, true) => 8,
+        };
+        let page = lin >> 12;
+        let e = &self.tlb[(page as usize) & (TLB_SIZE - 1)];
+        if e.tag == page.wrapping_add(1) && e.perm & need == need {
+            Some((e.phys | (lin & 0xFFF)) as usize)
+        } else {
+            None
+        }
+    }
+    #[inline(always)]
+    pub(crate) fn ac_on(&self) -> bool {
+        self.cpl == 3 && self.eflags & AC != 0
+    }
+    #[inline(always)]
+    pub(crate) fn ac_risk(&self, lin: u32, len: u32) -> bool {
+        lin & (len - 1) != 0 && self.ac_on()
+    }
+
+    #[inline(always)]
     pub fn rd8(&mut self, bus: &mut Bus, s: usize, off: u32) -> R<u8> {
         let lin = self.seg_check(s, off, 1, false)?;
+        if let Some(i) = self.tlb_ram(lin, 1, false) {
+            return Ok(bus.ram[i]);
+        }
+        self.rd8_slow(bus, lin)
+    }
+    #[inline(never)]
+    fn rd8_slow(&mut self, bus: &mut Bus, lin: u32) -> R<u8> {
         let u = self.user_access();
         self.lin_read8(bus, lin, u)
     }
-    #[inline]
+    #[inline(always)]
     pub fn rd16(&mut self, bus: &mut Bus, s: usize, off: u32) -> R<u16> {
         let lin = self.seg_check(s, off, 2, false)?;
+        if !self.ac_risk(lin, 2) && let Some(i) = self.tlb_ram(lin, 2, false) {
+            return Ok(u16::from_le_bytes([bus.ram[i], bus.ram[i + 1]]));
+        }
+        self.rd16_slow(bus, lin)
+    }
+    #[inline(never)]
+    fn rd16_slow(&mut self, bus: &mut Bus, lin: u32) -> R<u16> {
         self.align_check(lin, 2)?;
         let u = self.user_access();
         self.lin_read16(bus, lin, u)
     }
-    #[inline]
+    #[inline(always)]
     pub fn rd32(&mut self, bus: &mut Bus, s: usize, off: u32) -> R<u32> {
         let lin = self.seg_check(s, off, 4, false)?;
+        if !self.ac_risk(lin, 4) && let Some(i) = self.tlb_ram(lin, 4, false) {
+            return Ok(u32::from_le_bytes([bus.ram[i], bus.ram[i + 1], bus.ram[i + 2], bus.ram[i + 3]]));
+        }
+        self.rd32_slow(bus, lin)
+    }
+    #[inline(never)]
+    fn rd32_slow(&mut self, bus: &mut Bus, lin: u32) -> R<u32> {
         self.align_check(lin, 4)?;
         let u = self.user_access();
         self.lin_read32(bus, lin, u)
     }
-    #[inline]
+    #[inline(always)]
     pub fn wr8(&mut self, bus: &mut Bus, s: usize, off: u32, v: u8) -> R<()> {
         let lin = self.seg_check(s, off, 1, true)?;
+        if let Some(i) = self.tlb_ram(lin, 1, true) {
+            bus.ram[i] = v;
+            return Ok(());
+        }
+        self.wr8_slow(bus, lin, v)
+    }
+    #[inline(never)]
+    fn wr8_slow(&mut self, bus: &mut Bus, lin: u32, v: u8) -> R<()> {
         let u = self.user_access();
         self.lin_write8(bus, lin, v, u)
     }
-    #[inline]
+    #[inline(always)]
     pub fn wr16(&mut self, bus: &mut Bus, s: usize, off: u32, v: u16) -> R<()> {
         let lin = self.seg_check(s, off, 2, true)?;
+        if !self.ac_risk(lin, 2) && let Some(i) = self.tlb_ram(lin, 2, true) {
+            bus.ram[i..i + 2].copy_from_slice(&v.to_le_bytes());
+            return Ok(());
+        }
+        self.wr16_slow(bus, lin, v)
+    }
+    #[inline(never)]
+    fn wr16_slow(&mut self, bus: &mut Bus, lin: u32, v: u16) -> R<()> {
         self.align_check(lin, 2)?;
         let u = self.user_access();
         self.lin_write16(bus, lin, v, u)
     }
-    #[inline]
+    #[inline(always)]
     pub fn wr32(&mut self, bus: &mut Bus, s: usize, off: u32, v: u32) -> R<()> {
         let lin = self.seg_check(s, off, 4, true)?;
+        if !self.ac_risk(lin, 4) && let Some(i) = self.tlb_ram(lin, 4, true) {
+            bus.ram[i..i + 4].copy_from_slice(&v.to_le_bytes());
+            return Ok(());
+        }
+        self.wr32_slow(bus, lin, v)
+    }
+    #[inline(never)]
+    fn wr32_slow(&mut self, bus: &mut Bus, lin: u32, v: u32) -> R<()> {
         self.align_check(lin, 4)?;
         let u = self.user_access();
         self.lin_write32(bus, lin, v, u)
@@ -737,8 +814,19 @@ impl Cpu {
     }
 
     // ------------------------------------------------------------ instruction fetch
-    #[inline]
+    #[inline(always)]
     pub(crate) fn fetch8(&mut self, bus: &mut Bus) -> R<u8> {
+        let eip = self.eip;
+        let cs = &self.seg[CS];
+        let lin = cs.base.wrapping_add(eip);
+        if eip <= cs.limit && lin >> 12 == self.fetch_page {
+            self.eip = eip.wrapping_add(1);
+            return Ok(bus.ram[self.fetch_base + (lin & 0xFFF) as usize]);
+        }
+        self.fetch8_slow(bus)
+    }
+    #[inline(never)]
+    fn fetch8_slow(&mut self, bus: &mut Bus) -> R<u8> {
         let eip = self.eip;
         let cs = &self.seg[CS];
         if eip > cs.limit {
@@ -751,26 +839,42 @@ impl Cpu {
         }
         let u = self.user_access();
         let p = self.translate(bus, lin, false, u)?;
-        if bus.is_ram_page(p & !0xFFF) && self.trace == false {
+        if bus.is_ram_page(p & !0xFFF) && !self.trace {
             self.fetch_page = lin >> 12;
             self.fetch_base = (p & !0xFFF) as usize;
             return Ok(bus.ram[p as usize]);
         }
         Ok(bus.read_phys8(p))
     }
-    #[inline]
+    #[inline(always)]
     pub(crate) fn fetch16(&mut self, bus: &mut Bus) -> R<u16> {
+        let eip = self.eip;
+        let cs = &self.seg[CS];
+        let lin = cs.base.wrapping_add(eip);
+        if eip < cs.limit && lin >> 12 == self.fetch_page && lin & 0xFFF != 0xFFF {
+            self.eip = eip.wrapping_add(2);
+            let i = self.fetch_base + (lin & 0xFFF) as usize;
+            return Ok(u16::from_le_bytes([bus.ram[i], bus.ram[i + 1]]));
+        }
         let a = self.fetch8(bus)? as u16;
         let b = self.fetch8(bus)? as u16;
         Ok(a | b << 8)
     }
-    #[inline]
+    #[inline(always)]
     pub(crate) fn fetch32(&mut self, bus: &mut Bus) -> R<u32> {
+        let eip = self.eip;
+        let cs = &self.seg[CS];
+        let lin = cs.base.wrapping_add(eip);
+        if eip < cs.limit.wrapping_sub(2) && cs.limit >= 3 && lin >> 12 == self.fetch_page && lin & 0xFFF <= 0xFFC {
+            self.eip = eip.wrapping_add(4);
+            let i = self.fetch_base + (lin & 0xFFF) as usize;
+            return Ok(u32::from_le_bytes([bus.ram[i], bus.ram[i + 1], bus.ram[i + 2], bus.ram[i + 3]]));
+        }
         let a = self.fetch16(bus)? as u32;
         let b = self.fetch16(bus)? as u32;
         Ok(a | b << 16)
     }
-    #[inline]
+    #[inline(always)]
     pub(crate) fn fetch_sz(&mut self, bus: &mut Bus, sz: u8) -> R<u32> {
         match sz {
             1 => self.fetch8(bus).map(|v| v as u32),
@@ -837,7 +941,19 @@ impl Cpu {
         self.eflags & IF != 0 && !self.inhibit
     }
 
+    /// Execute instructions until `limit` cycles, an event other than
+    /// [`Step::Ok`], or a device asking for attention.
+    pub fn run_slice(&mut self, bus: &mut Bus, limit: u64) -> Step {
+        loop {
+            let s = self.step(bus);
+            if s != Step::Ok || self.cycles >= limit || bus.dev.int_dirty || bus.dev.reset_request {
+                return s;
+            }
+        }
+    }
+
     /// Execute one instruction (or a slice of a REP string instruction).
+    #[inline(always)]
     pub fn step(&mut self, bus: &mut Bus) -> Step {
         if self.halted {
             return Step::Halted;

@@ -821,12 +821,15 @@ impl Machine {
             let mut n = 0;
             while self.cpu.cycles < limit && n < 256 {
                 n += 1;
-                if self.trace_steps > 0 {
+                let r = if self.trace_steps > 0 {
                     self.trace_steps -= 1;
                     let c = &self.cpu;
                     eprintln!("  step {:04X}:{:08X} vm={} AX={:08X} SP={:08X}", c.seg[crate::cpu::CS].sel, c.eip, c.eflags >> 17 & 1, c.r[0], c.r[4]);
-                }
-                match self.cpu.step(&mut self.bus) {
+                    self.cpu.step(&mut self.bus)
+                } else {
+                    self.cpu.run_slice(&mut self.bus, limit)
+                };
+                match r {
                     Step::Ok => {}
                     Step::Halted => break,
                     Step::Trap(s) => {
