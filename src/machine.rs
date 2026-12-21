@@ -91,6 +91,11 @@ pub struct Devices {
     /// extra sample sources mixed into the output (drive sounds)
     pub sfx: Option<Box<dyn FnMut() -> f32 + Send>>,
     pub network_on: bool,
+    pub ne: crate::dev::ne2000::Ne2000,
+    pub nat: Option<crate::net::Nat>,
+    pub port_forward: Vec<String>,
+    net_poll_at: u64,
+    trace_net: bool,
 }
 
 impl Devices {
@@ -134,6 +139,11 @@ impl Devices {
             fpu_busy: false,
             sfx: None,
             network_on: false,
+            ne: crate::dev::ne2000::Ne2000::new([0x52, 0x54, 0x00, 0x12, 0x34, 0x56]),
+            nat: None,
+            port_forward: Vec::new(),
+            net_poll_at: 0,
+            trace_net: std::env::var_os("PC5X86_TRACE_NET").is_some(),
         }
     }
 
@@ -153,6 +163,7 @@ impl Devices {
             u.reset();
         }
         self.pci.reset();
+        self.ne.reset();
         self.port61 = 0;
         self.port92 = 0;
         self.int_dirty = true;
@@ -277,6 +288,11 @@ impl Devices {
             self.pic.raise(5);
             self.int_dirty = true;
         }
+        // network
+        if now >= self.net_poll_at {
+            self.net_poll_at = now + 1_000_000;
+            self.net_service();
+        }
         // video frame clock
         self.vga.tick(now);
         // speaker integration and audio
@@ -315,6 +331,58 @@ impl Devices {
         }
     }
 
+    /// Switch the network (NAT) on or off. Off means no cable: nothing is
+    /// sent or received, but the card stays present.
+    pub fn set_network(&mut self, on: bool) {
+        self.network_on = on;
+        self.ne.link = on;
+        if on {
+            if self.nat.is_none() {
+                let nat = crate::net::Nat::new(self.ne.mac, &self.port_forward);
+                for w in &nat.warnings {
+                    eprintln!("network: {w}");
+                }
+                self.nat = Some(nat);
+            }
+        } else {
+            self.nat = None;
+            self.ne.tx.clear();
+        }
+    }
+
+    fn net_service(&mut self) {
+        if let Some(nat) = self.nat.as_mut() {
+            for f in self.ne.tx.drain(..) {
+                if self.trace_net {
+                    eprintln!("net {:>8} ms guest> {}", self.now / 1_000_000, crate::net::describe(&f));
+                }
+                nat.input(&f);
+            }
+            nat.poll();
+            while let Some(f) = nat.out.front() {
+                if !self.ne.can_receive(f.len()) {
+                    break;
+                }
+                let f = nat.out.pop_front().unwrap();
+                if self.trace_net {
+                    eprintln!("net {:>8} ms <guest {}", self.now / 1_000_000, crate::net::describe(&f));
+                }
+                self.ne.receive(&f);
+            }
+        } else {
+            self.ne.tx.clear();
+        }
+        self.ne_irq();
+    }
+
+    pub fn ne_irq(&mut self) {
+        if self.ne.irq_raise {
+            self.ne.irq_raise = false;
+            self.pic.raise(crate::dev::ne2000::IRQ);
+            self.int_dirty = true;
+        }
+    }
+
     /// Update the A20 gate from the 8042 and port 92h.
     pub fn a20(&self) -> bool {
         self.kbc.a20 || self.port92 & 2 != 0
@@ -333,6 +401,10 @@ fn is_ide_data(p: u16) -> bool {
     p == 0x1F0 || p == 0x170
 }
 
+fn is_ne_data(p: u16) -> bool {
+    (0x310..=0x317).contains(&p)
+}
+
 fn is_s3_engine(p: u16) -> bool {
     p >= 0x4000 && (p & 0x03FF == 0x02E8 || p & 0x03FF == 0x02EA) && p != 0x42EA
 }
@@ -345,6 +417,11 @@ pub fn io_read(b: &mut Bus, port: u16, sz: u8) -> u32 {
         ch.now = now;
         let lo = ch.data_read() as u32;
         return if sz == 4 { lo | (ch.data_read() as u32) << 16 } else { lo };
+    }
+    if is_ne_data(port) && sz > 1 {
+        let v = b.dev.ne.data_read(sz);
+        b.dev.ne_irq();
+        return v;
     }
     if is_s3_engine(port) {
         return b.dev.vga.engine_read(port, sz);
@@ -369,6 +446,14 @@ pub fn io_write(b: &mut Bus, port: u16, sz: u8, v: u32) {
         if sz == 4 {
             ch.data_write((v >> 16) as u16);
         }
+        return;
+    }
+    if is_ne_data(port) && sz > 1 {
+        b.dev.ne.data_write(v as u16, 2);
+        if sz == 4 {
+            b.dev.ne.data_write((v >> 16) as u16, 2);
+        }
+        b.dev.ne_irq();
         return;
     }
     if is_s3_engine(port) {
@@ -464,7 +549,11 @@ pub fn io_read8(b: &mut Bus, port: u16) -> u8 {
             }
             b.dev.vga.io_read(port)
         }
-        0x300..=0x31F => crate::net::ne2000_read(b, port),
+        0x300..=0x31F => {
+            let v = b.dev.ne.read(port);
+            b.dev.ne_irq();
+            v
+        }
         0xCF9 => 0,
         _ => 0xFF,
     }
@@ -549,7 +638,10 @@ pub fn io_write8(b: &mut Bus, port: u16, v: u8) {
         0x3F8..=0x3FF => b.dev.uart[0].write(port, v),
         0x2F8..=0x2FF => b.dev.uart[1].write(port, v),
         0x3B0..=0x3DF => b.dev.vga.io_write(port, v),
-        0x300..=0x31F => crate::net::ne2000_write(b, port, v),
+        0x300..=0x31F => {
+            b.dev.ne.write(port, v);
+            b.dev.ne_irq();
+        }
         0xCF9 => {
             if v & 4 != 0 {
                 b.dev.reset_request = true;
@@ -577,6 +669,8 @@ pub struct Machine {
     pub powered: bool,
     pub trace: bool,
     next_tick: u64,
+    trace_irq: u32,
+    trace_steps: u32,
 }
 
 impl Machine {
@@ -584,7 +678,7 @@ impl Machine {
         let mut bus = Bus::new(crate::bus::RAM_SIZE);
         let bios = Bios::new();
         bios.install_roms(&mut bus);
-        Machine { cpu: Cpu::new(), bus, bios, turbo: true, powered: false, trace: false, next_tick: 0 }
+        Machine { cpu: Cpu::new(), bus, bios, turbo: true, powered: false, trace: false, next_tick: 0, trace_irq: std::env::var("PC5X86_TRACE_IRQ").ok().and_then(|v| v.parse().ok()).unwrap_or(0), trace_steps: 0 }
     }
 
     pub fn now(&self) -> u64 {
@@ -669,7 +763,7 @@ impl Machine {
             }
             spins += 1;
             if self.trace && spins % 10_000_000 == 0 {
-                eprintln!("run: now={now} halted={} cs:eip={:04X}:{:08X} int_line={} dirty={} reset={} wake={:?}", self.cpu.halted, self.cpu.seg[crate::cpu::CS].sel, self.cpu.eip, self.bios.int_line, self.bus.dev.int_dirty, self.bus.dev.reset_request, self.bios.wake_at);
+                eprintln!("run: now={now} halted={} cs:eip={:04X}:{:08X} int_line={} dirty={} reset={} wake={:?} ticks={:02X?}", self.cpu.halted, self.cpu.seg[crate::cpu::CS].sel, self.cpu.eip, self.bios.int_line, self.bus.dev.int_dirty, self.bus.dev.reset_request, self.bios.wake_at, &self.bus.ram[0x46C..0x46F]);
             }
             if now >= self.next_tick {
                 let Bus { ram, dev, .. } = &mut self.bus;
@@ -689,6 +783,13 @@ impl Machine {
             }
             if self.bios.int_line && self.cpu.irq_allowed() {
                 if let Some(v) = self.bus.dev.pic.ack() {
+                    if self.trace_irq > 0 {
+                        self.trace_irq -= 1;
+                        if self.cpu.eflags & 0x20000 != 0 {
+                            self.trace_steps = 400;
+                        }
+                        eprintln!("irq: vec {:02X} at {:04X}:{:08X} vm={} pe={} idt base {:08X}", v, self.cpu.seg[crate::cpu::CS].sel, self.cpu.eip, self.cpu.eflags >> 17 & 1, self.cpu.cr0 & 1, self.cpu.idtr_base);
+                    }
                     self.bios.int_line = self.bus.dev.pic.has_pending();
                     if self.cpu.hw_interrupt(&mut self.bus, v) == Step::Shutdown {
                         self.triple_fault();
@@ -720,6 +821,11 @@ impl Machine {
             let mut n = 0;
             while self.cpu.cycles < limit && n < 256 {
                 n += 1;
+                if self.trace_steps > 0 {
+                    self.trace_steps -= 1;
+                    let c = &self.cpu;
+                    eprintln!("  step {:04X}:{:08X} vm={} AX={:08X} SP={:08X}", c.seg[crate::cpu::CS].sel, c.eip, c.eflags >> 17 & 1, c.r[0], c.r[4]);
+                }
                 match self.cpu.step(&mut self.bus) {
                     Step::Ok => {}
                     Step::Halted => break,

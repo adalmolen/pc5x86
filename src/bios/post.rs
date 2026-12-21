@@ -119,7 +119,7 @@ fn init_hardware(m: &mut Machine) {
         u.reset();
     }
     d.sb.reset();
-    crate::net::reset(d);
+    d.ne.reset();
     d.vga.reset();
     d.pci.reset();
     let lfb = d.vga.lfb_base;

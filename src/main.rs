@@ -225,7 +225,12 @@ fn main() {
         c.authentic = authentic;
     }
     m.bus.dev.volume = cfg.volume;
-    m.bus.dev.network_on = cfg.network;
+    match pc5x86::net::parse_mac(&cfg.mac_address) {
+        Some(mac) => m.bus.dev.ne.set_mac(mac),
+        None => eprintln!("pc5x86: mac_address \"{}\" is not valid", cfg.mac_address),
+    }
+    m.bus.dev.port_forward = cfg.port_forward.clone();
+    m.bus.dev.set_network(cfg.network);
     m.bios.boot_override = args.boot;
     m.set_turbo(cfg.turbo);
     m.trace = args.trace;
@@ -270,6 +275,13 @@ fn main() {
                 }
             }
             m.periodic_host();
+            if args.trace && t % 500_000_000 == 0 {
+                let p = &m.bus.dev.pic;
+                eprintln!(
+                    "t={:.1}s cs:eip={:04X}:{:08X} vm={} if={} ticks={:02X?} pic m irr {:02X} isr {:02X} imr {:02X}",
+                    t as f64 / 1e9, m.cpu.seg[cpu::CS].sel, m.cpu.eip, m.cpu.eflags >> 17 & 1, m.cpu.eflags >> 9 & 1, &m.bus.ram[0x46C..0x46F], p.m.irr, p.m.isr, p.m.imr
+                );
+            }
             if args.wav.is_some() {
                 recorded.extend_from_slice(&m.bus.dev.audio);
             }
@@ -292,6 +304,20 @@ fn main() {
             m.cpu.seg[cpu::CS].sel,
             m.cpu.eip
         );
+        if args.trace {
+            let p = &m.bus.dev.pic;
+            eprintln!(
+                "flags {:08X}  PIC master irr {:02X} isr {:02X} imr {:02X}  slave irr {:02X} isr {:02X} imr {:02X}",
+                m.cpu.get_flags(), p.m.irr, p.m.isr, p.m.imr, p.s.irr, p.s.isr, p.s.imr
+            );
+            let r = &m.bus.ram;
+            let v = |n: usize| format!("{:04X}:{:04X}", u16::from_le_bytes([r[n * 4 + 2], r[n * 4 + 3]]), u16::from_le_bytes([r[n * 4], r[n * 4 + 1]]));
+            eprintln!("INT 08 {}  INT 1C {}  INT 72 {}  ticks {:02X?}  PIT0 mode {} reload {} counting {}", v(8), v(0x1C), v(0x72), &r[0x46C..0x470], m.bus.dev.pit.ch[0].mode, m.bus.dev.pit.ch[0].reload, m.bus.dev.pit.ch[0].counting);
+            let base = m.cpu.seg[cpu::CS].base.wrapping_add(m.cpu.eip) as usize;
+            if base + 32 < m.bus.ram.len() {
+                eprintln!("code {:02X?}", &m.bus.ram[base..base + 32]);
+            }
+        }
         if args.dump_text {
             print!("{}", m.screen_text());
         }

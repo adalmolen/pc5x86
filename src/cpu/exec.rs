@@ -861,7 +861,12 @@ impl Cpu {
         let lin = self.seg[CS].base.wrapping_add(self.eip);
         let Some(p) = self.peek_translate(bus, lin) else { return false };
         if !bus.is_rom(p) {
-            return false;
+            // A memory manager (EMM386) may run a RAM copy of a ROM page;
+            // accept it when the copy matches the ROM at that address.
+            let rom_here = (0xC0000..0x100000).contains(&lin) && bus.is_rom(lin);
+            if !rom_here || (0..3).any(|i| bus.read_phys8(p + i) != bus.read_phys8(lin + i)) {
+                return false;
+            }
         }
         if bus.read_phys8(p) != 0xEB || bus.read_phys8(p + 1) != 0x01 {
             return false;

@@ -6,6 +6,7 @@ pub mod dma;
 pub mod fdc;
 pub mod ide;
 pub mod kbc;
+pub mod ne2000;
 pub mod opl;
 pub mod pci;
 pub mod pic_pit;
