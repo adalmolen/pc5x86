@@ -2,6 +2,7 @@
 #include "OSXWindowFrameView.h"
 #include <Cocoa/Cocoa.h>
 #include <Carbon/Carbon.h>
+#include <CoreGraphics/CoreGraphics.h>
 #include <MetalKit/MetalKit.h>
 #include <unistd.h>
 
@@ -420,6 +421,11 @@ void mfb_set_title(void* window, const char* title) {
     OSXWindow* win = (OSXWindow*)window;
     NSString* ns_title = [NSString stringWithUTF8String: title];
     [win setTitle: ns_title];
+}
+
+void mfb_set_mouse_capture(void *window, bool capture) {
+    (void)window;
+    CGAssociateMouseAndMouseCursorPosition(capture ? false : true);
 }
 
 void mfb_set_cursor_visibility(void *window, bool visibility) {

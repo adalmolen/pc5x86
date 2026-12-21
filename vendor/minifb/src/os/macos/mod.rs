@@ -179,6 +179,7 @@ extern "C" {
     fn mfb_set_mouse_data(window_handle: *mut c_void, shared_data: *mut SharedData);
     fn mfb_set_cursor_style(window: *mut c_void, cursor: u32);
     fn mfb_set_cursor_visibility(window: *mut c_void, visibility: bool);
+    fn mfb_set_mouse_capture(window: *mut c_void, capture: bool);
     fn mfb_should_close(window: *mut c_void) -> i32;
     fn mfb_get_screen_size() -> u32;
     fn mfb_is_active(window: *const c_void) -> u32;
@@ -215,6 +216,8 @@ pub struct SharedData {
     pub scroll_x: f32,
     pub scroll_y: f32,
     pub state: [u8; 8],
+    pub delta_x: f32,
+    pub delta_y: f32,
 }
 
 /// The public window handle. All mutable state lives in a heap-allocated
@@ -494,6 +497,22 @@ impl Window {
 
     /// state[5] collects presses since the last call (see OSXWindowFrameView.m)
     #[inline]
+    pub fn set_mouse_capture(&mut self, capture: bool) {
+        unsafe {
+            mfb_set_mouse_capture(self.window_handle, capture);
+        }
+        self.shared_data.delta_x = 0.0;
+        self.shared_data.delta_y = 0.0;
+    }
+
+    /// Relative mouse motion since the last call (in points).
+    pub fn take_mouse_delta(&mut self) -> (f32, f32) {
+        let d = (self.shared_data.delta_x, self.shared_data.delta_y);
+        self.shared_data.delta_x = 0.0;
+        self.shared_data.delta_y = 0.0;
+        d
+    }
+
     pub fn take_mouse_presses(&mut self) -> u8 {
         let p = self.shared_data.state[5];
         self.shared_data.state[5] = 0;

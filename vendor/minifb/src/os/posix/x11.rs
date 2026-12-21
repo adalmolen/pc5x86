@@ -284,6 +284,7 @@ pub struct Window {
     update_rate: UpdateRate,
     menu_counter: MenuHandle,
     menus: Vec<UnixMenu>,
+    capture: bool,
 }
 
 impl HasWindowHandle for Window {
@@ -483,6 +484,7 @@ impl Window {
                 bg_color: 0,
                 scale_mode: opts.scale_mode,
                 buttons: [0, 0, 0, 0, 0],
+                capture: false,
                 prev_cursor: CursorStyle::Arrow,
                 should_close: false,
                 active: false,
@@ -667,6 +669,34 @@ impl Window {
     }
 
     #[inline]
+    fn warp_to_centre(&mut self) {
+        unsafe {
+            (self.d.lib.XWarpPointer)(self.d.display, 0, self.handle, 0, 0, 0, 0, self.width as i32 / 2, self.height as i32 / 2);
+            (self.d.lib.XFlush)(self.d.display);
+        }
+    }
+
+    pub fn set_mouse_capture(&mut self, capture: bool) {
+        self.capture = capture;
+        if capture {
+            self.warp_to_centre();
+        }
+    }
+
+    /// Relative mouse motion since the last call: the pointer is put back
+    /// in the middle of the window each time while captured.
+    pub fn take_mouse_delta(&mut self) -> (f32, f32) {
+        if !self.capture || !self.active {
+            return (0.0, 0.0);
+        }
+        unsafe { self.raw_get_mouse_pos() };
+        let d = (self.mouse_x - (self.width / 2) as f32, self.mouse_y - (self.height / 2) as f32);
+        if d != (0.0, 0.0) {
+            self.warp_to_centre();
+        }
+        d
+    }
+
     pub fn set_cursor_visibility(&mut self, visibility: bool) {
         unsafe {
             if visibility {

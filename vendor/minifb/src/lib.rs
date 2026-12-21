@@ -756,6 +756,30 @@ impl Window {
         self.0.get_mouse_down(button)
     }
 
+    /// Capture the mouse: the host pointer stays inside the window and
+    /// `take_mouse_delta` reports relative motion (macOS, Windows, X11).
+    #[inline]
+    pub fn set_mouse_capture(&mut self, capture: bool) {
+        #[cfg(any(target_os = "macos", windows, all(unix, not(target_os = "macos"), not(target_os = "redox"))))]
+        self.0.set_mouse_capture(capture);
+        #[cfg(not(any(target_os = "macos", windows, all(unix, not(target_os = "macos"), not(target_os = "redox")))))]
+        let _ = capture;
+    }
+
+    /// Relative mouse motion (window pixels) since the last call while the
+    /// mouse is captured; (0, 0) when the platform cannot report it.
+    #[inline]
+    pub fn take_mouse_delta(&mut self) -> (f32, f32) {
+        #[cfg(any(target_os = "macos", windows, all(unix, not(target_os = "macos"), not(target_os = "redox"))))]
+        {
+            self.0.take_mouse_delta()
+        }
+        #[cfg(not(any(target_os = "macos", windows, all(unix, not(target_os = "macos"), not(target_os = "redox")))))]
+        {
+            (0.0, 0.0)
+        }
+    }
+
     /// Buttons pressed since the last call (bit 0 left, bit 1 right,
     /// bit 2 middle), so a click shorter than one frame is not lost.
     /// Only macOS records these; elsewhere this returns 0.

@@ -10,3 +10,8 @@ pub mod hostfs;
 pub mod hosttime;
 pub mod machine;
 pub mod net;
+pub mod sfx;
+#[cfg(feature = "audio")]
+pub mod audio;
+#[cfg(feature = "gui")]
+pub mod frontend;

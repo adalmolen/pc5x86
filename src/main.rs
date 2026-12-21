@@ -198,6 +198,14 @@ fn main() {
     }
 
     let mut m = Machine::new();
+    if !args.headless {
+        for d in ["HOST", "floppies", "cdroms"] {
+            let _ = std::fs::create_dir_all(base.join(d));
+        }
+        if let Ok(saved) = std::fs::read(base.join("cmos.bin")) {
+            m.bus.dev.cmos = dev::cmos::Cmos::new(Some(&saved));
+        }
+    }
     if let Some(p) = Config::resolve(&base, &cfg.hdd)
         && let Err(e) = m.open_hdd(&p)
     {
@@ -332,10 +340,7 @@ fn main() {
     }
 
     #[cfg(feature = "gui")]
-    {
-        eprintln!("pc5x86: the window frontend is not ready yet; use --headless");
-        let _ = (cfg, cfg_path, base);
-    }
+    frontend::run(m, cfg, cfg_path, base);
     #[cfg(not(feature = "gui"))]
     {
         eprintln!("pc5x86: built without window support; use --headless");

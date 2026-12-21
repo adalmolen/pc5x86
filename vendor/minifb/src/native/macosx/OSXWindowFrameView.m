@@ -406,6 +406,20 @@ uint32_t upper_power_of_two(uint32_t v) {
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+// relative motion, also while the cursor is detached (mouse capture)
+- (void)addDelta:(NSEvent*)event {
+    OSXWindow* window = (OSXWindow*)[self window];
+    window->shared_data->delta_x += [event deltaX];
+    window->shared_data->delta_y += [event deltaY];
+}
+
+- (void)mouseMoved:(NSEvent*)event { [self addDelta:event]; }
+- (void)mouseDragged:(NSEvent*)event { [self addDelta:event]; }
+- (void)rightMouseDragged:(NSEvent*)event { [self addDelta:event]; }
+- (void)otherMouseDragged:(NSEvent*)event { [self addDelta:event]; }
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 - (void)scrollWheel:(NSEvent *)event {
     OSXWindow* window = (OSXWindow*)[self window];
     window->shared_data->scroll_x = [event deltaX];

@@ -10,6 +10,8 @@ typedef struct SharedData {
     float scroll_x;
     float scroll_y;
     unsigned char mouse_state[8];
+    float delta_x;
+    float delta_y;
 } SharedData;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

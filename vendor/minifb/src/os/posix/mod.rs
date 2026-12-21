@@ -137,6 +137,26 @@ impl Window {
         }
     }
 
+    pub fn set_mouse_capture(&mut self, capture: bool) {
+        match self {
+            #[cfg(feature = "x11")]
+            Window::X11(w) => w.set_mouse_capture(capture),
+            #[cfg(feature = "wayland")]
+            Window::Wayland(_) => {
+                let _ = capture;
+            }
+        }
+    }
+
+    pub fn take_mouse_delta(&mut self) -> (f32, f32) {
+        match self {
+            #[cfg(feature = "x11")]
+            Window::X11(w) => w.take_mouse_delta(),
+            #[cfg(feature = "wayland")]
+            Window::Wayland(_) => (0.0, 0.0),
+        }
+    }
+
     pub fn set_cursor_visibility(&mut self, visibility: bool) {
         match self {
             #[cfg(feature = "x11")]

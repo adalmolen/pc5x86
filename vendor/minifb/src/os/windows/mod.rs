@@ -540,6 +540,7 @@ pub struct WindowState {
     cursors: [windef::HCURSOR; 8],
     draw_params: DrawParameters,
     mouse: MouseData,
+    capture: bool,
 }
 
 impl HasWindowHandle for Window {
@@ -684,6 +685,7 @@ impl Window {
             let window = Window {
                 state: Box::new(WindowState {
                     mouse: MouseData::default(),
+                    capture: false,
                     dc: winuser::GetDC(window_handle),
                     hwnd: window_handle,
                     hinstance,
@@ -1008,6 +1010,54 @@ impl Window {
     }
 
     #[inline]
+    /// Centre of the client area in screen coordinates.
+    fn client_centre(&self) -> windef::POINT {
+        unsafe {
+            let mut r: windef::RECT = std::mem::zeroed();
+            winuser::GetClientRect(self.hwnd, &mut r);
+            let mut p = windef::POINT { x: (r.right - r.left) / 2, y: (r.bottom - r.top) / 2 };
+            winuser::ClientToScreen(self.hwnd, &mut p);
+            p
+        }
+    }
+
+    pub fn set_mouse_capture(&mut self, capture: bool) {
+        self.capture = capture;
+        unsafe {
+            if capture {
+                let mut r: windef::RECT = std::mem::zeroed();
+                winuser::GetClientRect(self.hwnd, &mut r);
+                let mut tl = windef::POINT { x: r.left, y: r.top };
+                let mut br = windef::POINT { x: r.right, y: r.bottom };
+                winuser::ClientToScreen(self.hwnd, &mut tl);
+                winuser::ClientToScreen(self.hwnd, &mut br);
+                let clip = windef::RECT { left: tl.x, top: tl.y, right: br.x, bottom: br.y };
+                winuser::ClipCursor(&clip);
+                let c = self.client_centre();
+                winuser::SetCursorPos(c.x, c.y);
+            } else {
+                winuser::ClipCursor(std::ptr::null());
+            }
+        }
+    }
+
+    /// Relative mouse motion since the last call: the cursor is put back
+    /// in the middle of the window each time while captured.
+    pub fn take_mouse_delta(&mut self) -> (f32, f32) {
+        if !self.capture {
+            return (0.0, 0.0);
+        }
+        unsafe {
+            let mut p = windef::POINT { x: 0, y: 0 };
+            if winuser::GetCursorPos(&mut p) == 0 {
+                return (0.0, 0.0);
+            }
+            let c = self.client_centre();
+            winuser::SetCursorPos(c.x, c.y);
+            ((p.x - c.x) as f32, (p.y - c.y) as f32)
+        }
+    }
+
     pub fn set_cursor_visibility(&mut self, visibility: bool) {
         unsafe {
             winuser::ShowCursor(visibility as i32);
