@@ -27,6 +27,8 @@ pub struct Bus {
     pub post_code: u8,
     /// port writes recorded in flat (test) mode
     pub flat_io: Vec<(u16, u32)>,
+    /// CPU cycle counter at the time of the current I/O access
+    pub cycles: u64,
 }
 
 impl Bus {
@@ -40,6 +42,7 @@ impl Bus {
             dev: Box::new(Devices::new()),
             post_code: 0,
             flat_io: Vec::new(),
+            cycles: 0,
         }
     }
 

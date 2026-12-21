@@ -710,6 +710,7 @@ impl Cpu {
                 let sz = if op & 1 == 0 { 1 } else { osz };
                 let port = if op < 0xE8 { self.fetch8(bus)? as u16 } else { self.r[EDX] as u16 };
                 self.check_io(bus, port, sz)?;
+                bus.cycles = self.cycles;
                 let v = bus.io_read(port, sz);
                 self.set_reg(EAX, sz, v);
                 self.cycles += 40;
@@ -722,6 +723,7 @@ impl Cpu {
                     return Ok(());
                 }
                 let v = self.get_reg(EAX, sz);
+                bus.cycles = self.cycles;
                 bus.io_write(port, sz, v);
                 if bus.a20 != self.a20_seen {
                     self.flush_tlb();
@@ -1190,12 +1192,14 @@ impl Cpu {
                 0x6C | 0x6D => {
                     // INS: probe the destination before reading the port
                     self.seg_check(ES, di, sz as u32, true)?;
+                    bus.cycles = self.cycles;
                     let v = bus.io_read(self.r[EDX] as u16, sz);
                     self.wr(bus, ES, di, sz, v)?;
                     self.adv(EDI, step, amask);
                 }
                 0x6E | 0x6F => {
                     let v = self.rd(bus, src, si, sz)?;
+                    bus.cycles = self.cycles;
                     bus.io_write(self.r[EDX] as u16, sz, v);
                     self.adv(ESI, step, amask);
                 }

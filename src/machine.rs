@@ -1,16 +1,768 @@
-//! The PC-5x86 machine (temporary skeleton).
-use crate::bus::Bus;
+//! The PC-5x86 machine: device set, I/O port decoding, emulated time and the
+//! main execution loop.
+//!
+//! Emulated time is derived from the CPU cycle counter: one cycle of the
+//! 133 MHz core is 7.5 ns. All timers (PIT, RTC, DSP sample rate, CD audio,
+//! disk timing, video retrace) run on that clock, so Turbo, pause and
+//! headless `--fast` runs behave the same.
 
-pub struct Vga;
-impl Vga {
-    pub fn mem_read(&mut self, _a: u32) -> u8 { 0xFF }
-    pub fn mem_write(&mut self, _a: u32, _v: u8) {}
-    pub fn lfb_read(&mut self, _a: u32) -> u8 { 0xFF }
-    pub fn lfb_write(&mut self, _a: u32, _v: u8) {}
+use crate::bios::Bios;
+use crate::bus::Bus;
+use crate::cpu::{Cpu, Step};
+use crate::dev::cmos::Cmos;
+use crate::dev::dma::Dma;
+use crate::dev::fdc::Fdc;
+use crate::dev::ide::{Channel, Drive};
+use crate::dev::kbc::Kbc;
+use crate::dev::pci::Pci;
+use crate::dev::pic_pit::{Pic, Pit};
+use crate::dev::sb16::Sb16;
+use crate::dev::uart::Uart;
+use crate::dev::vga::Vga;
+use crate::disk::Disk;
+use crate::hostfs::HostFs;
+
+pub const AUDIO_RATE: u32 = 44100;
+/// Device tick granularity in ns.
+const TICK_NS: u64 = 10_000;
+
+#[inline]
+pub fn cycles_to_ns(c: u64) -> u64 {
+    c * 15 / 2
 }
-pub struct Pic;
-impl Pic { pub fn raise(&mut self, _i: u8) {} }
-pub struct Devices { pub vga: Vga, pub pic: Pic }
-impl Devices { pub fn new() -> Devices { Devices { vga: Vga, pic: Pic } } }
-pub fn io_read(_b: &mut Bus, _p: u16, _sz: u8) -> u32 { 0xFFFF_FFFF }
-pub fn io_write(_b: &mut Bus, _p: u16, _sz: u8, _v: u32) {}
+
+#[inline]
+pub fn ns_to_cycles(ns: u64) -> u64 {
+    ns * 2 / 15
+}
+
+/// Events for the frontend (drive sounds, LEDs).
+#[derive(Default)]
+pub struct Fx {
+    pub floppy_motor: bool,
+    pub floppy_steps: u32,
+    pub floppy_reads: u32,
+    pub floppy_led: u64,
+    pub hdd_led: u64,
+    pub hdd_seeks: u32,
+    pub cd_led: u64,
+    pub cd_seeks: u32,
+}
+
+pub struct Devices {
+    pub now: u64,
+    pub pic: Pic,
+    pub pit: Pit,
+    pub dma: Dma,
+    pub kbc: Kbc,
+    pub cmos: Cmos,
+    pub pci: Pci,
+    pub vga: Vga,
+    pub ide: [Channel; 2],
+    pub fdc: Fdc,
+    pub floppy: [Option<Disk>; 2],
+    pub sb: Sb16,
+    pub uart: [Uart; 2],
+    pub port61: u8,
+    pub port92: u8,
+    pub post_code: u8,
+    pub fx: Fx,
+    pub trace_fdc: bool,
+    pub reset_request: bool,
+    pub hostfs: Option<HostFs>,
+    /// host drive (primary slave) visible to software
+    pub host_visible: bool,
+    pub host_dirty_at: u64,
+    // timing
+    last_tick: u64,
+    pit_acc: u64,
+    audio_acc: u64,
+    pub audio: Vec<f32>,
+    pub audio_enabled: bool,
+    pub volume: f32,
+    spk_sum: u32,
+    spk_n: u32,
+    dc_prev: f32,
+    dc_l: f32,
+    kbc_stuck: [u64; 2],
+    uart_irq: [bool; 2],
+    pub int_dirty: bool,
+    pub fpu_busy: bool,
+    /// extra sample sources mixed into the output (drive sounds)
+    pub sfx: Option<Box<dyn FnMut() -> f32 + Send>>,
+    pub network_on: bool,
+}
+
+impl Devices {
+    pub fn new() -> Devices {
+        Devices {
+            now: 0,
+            pic: Pic::new(),
+            pit: Pit::new(),
+            dma: Dma::new(),
+            kbc: Kbc::new(),
+            cmos: Cmos::new(None),
+            pci: Pci::new(),
+            vga: Vga::new(),
+            ide: [Channel::new(), Channel::new()],
+            fdc: Fdc::new(),
+            floppy: [None, None],
+            sb: Sb16::new(),
+            uart: [Uart::new(0x3F8, 4), Uart::new(0x2F8, 3)],
+            port61: 0,
+            port92: 0,
+            post_code: 0,
+            fx: Fx::default(),
+            trace_fdc: std::env::var_os("PC5X86_TRACE_FDC").is_some(),
+            reset_request: false,
+            hostfs: None,
+            host_visible: false,
+            host_dirty_at: 0,
+            last_tick: 0,
+            pit_acc: 0,
+            audio_acc: 0,
+            audio: Vec::new(),
+            audio_enabled: true,
+            volume: 0.8,
+            spk_sum: 0,
+            spk_n: 0,
+            dc_prev: 0.0,
+            dc_l: 0.0,
+            kbc_stuck: [0; 2],
+            uart_irq: [false; 2],
+            int_dirty: true,
+            fpu_busy: false,
+            sfx: None,
+            network_on: false,
+        }
+    }
+
+    /// Reset of all devices at power-on / POST (memory and media stay).
+    pub fn reset_all(&mut self) {
+        self.pic = Pic::new();
+        self.pit = Pit::new();
+        self.dma.reset();
+        self.kbc.reset();
+        self.vga.reset();
+        for c in self.ide.iter_mut() {
+            c.reset();
+        }
+        self.fdc.reset();
+        self.sb.reset();
+        for u in self.uart.iter_mut() {
+            u.reset();
+        }
+        self.pci.reset();
+        self.port61 = 0;
+        self.port92 = 0;
+        self.int_dirty = true;
+    }
+
+    fn speaker_on(&self) -> bool {
+        self.port61 & 2 != 0 && (self.pit.ch[2].out || !self.pit.ch[2].gate)
+    }
+
+    /// Advance all devices to `now`.
+    pub fn tick(&mut self, bus_ram: &mut [u8], now: u64) {
+        if now <= self.last_tick {
+            return;
+        }
+        let dt = now - self.last_tick;
+        self.last_tick = now;
+        self.now = now;
+        // PIT at 1.193182 MHz
+        self.pit_acc += dt * 1_193_182;
+        let ticks = self.pit_acc / 1_000_000_000;
+        self.pit_acc %= 1_000_000_000;
+        if ticks > 0 && self.pit.advance(ticks as u32) > 0 {
+            self.pic.raise(0);
+            self.int_dirty = true;
+        }
+        // RTC and OPL timers
+        if self.cmos.tick(now) {
+            self.pic.raise(8);
+            self.int_dirty = true;
+        }
+        self.sb.opl.tick_timers(dt as f64 / 1000.0);
+        // keyboard controller
+        self.kbc.tick(now);
+        let (i1, i12) = self.kbc.take_irqs();
+        if i1 {
+            self.pic.raise(1);
+            self.int_dirty = true;
+        }
+        if i12 {
+            self.pic.raise(12);
+            self.int_dirty = true;
+        }
+        // Safety net: a byte in the output buffer whose interrupt got lost
+        // (PIC re-initialised in between) is signalled again after 50 ms.
+        if let Some(irq) = self.kbc.obf_irq() {
+            let k = if irq == 1 { 0 } else { 1 };
+            let (imr, irr, isr, bit) = if irq == 1 { (self.pic.m.imr, self.pic.m.irr, self.pic.m.isr, 2u8) } else { (self.pic.s.imr, self.pic.s.irr, self.pic.s.isr, 0x10u8) };
+            if imr & bit == 0 && (irr | isr) & bit == 0 && now - self.kbc.obf_since > 50_000_000 {
+                if self.kbc_stuck[k] == 0 || now - self.kbc_stuck[k] > 50_000_000 {
+                    self.kbc_stuck[k] = now;
+                    self.pic.raise(irq);
+                    self.int_dirty = true;
+                }
+            }
+        }
+        // IDE
+        for (i, c) in self.ide.iter_mut().enumerate() {
+            c.tick(now);
+            if c.irq {
+                c.irq = false;
+                self.pic.raise(if i == 0 { 14 } else { 15 });
+                self.int_dirty = true;
+            }
+            if c.activity() {
+                if i == 0 {
+                    self.fx.hdd_led = now + 60_000_000;
+                } else {
+                    self.fx.cd_led = now + 100_000_000;
+                }
+            }
+            for d in c.drives.iter_mut().flatten() {
+                if d.seeks > 0 {
+                    if i == 0 {
+                        self.fx.hdd_seeks += d.seeks;
+                    } else {
+                        self.fx.cd_seeks += d.seeks;
+                    }
+                    d.seeks = 0;
+                }
+            }
+            if c.disk_written {
+                c.disk_written = false;
+                self.host_dirty_at = now;
+            }
+        }
+        // serial ports
+        for i in 0..2 {
+            let l = self.uart[i].irq_line;
+            if l && !self.uart_irq[i] {
+                self.pic.raise(self.uart[i].irq);
+                self.int_dirty = true;
+            }
+            self.uart_irq[i] = l;
+        }
+        // Sound Blaster DMA
+        let (n, ch) = self.sb.units_due(dt);
+        for _ in 0..n {
+            if self.sb.silence_mode() {
+                self.sb.dma_unit(None);
+                continue;
+            }
+            match self.dma.next_addr(ch) {
+                Some((a, _tc)) => {
+                    let a = a as usize;
+                    let v = if ch >= 4 {
+                        if a + 1 < bus_ram.len() { u16::from_le_bytes([bus_ram[a], bus_ram[a + 1]]) } else { 0 }
+                    } else if a < bus_ram.len() {
+                        bus_ram[a] as u16
+                    } else {
+                        0x80
+                    };
+                    self.sb.dma_unit(Some(v));
+                }
+                None => {
+                    self.sb.dma_unit(None);
+                    break;
+                }
+            }
+        }
+        if self.sb.irq_raise {
+            self.sb.irq_raise = false;
+            self.pic.raise(5);
+            self.int_dirty = true;
+        }
+        // video frame clock
+        self.vga.tick(now);
+        // speaker integration and audio
+        self.spk_n += 1;
+        if self.speaker_on() {
+            self.spk_sum += 1;
+        }
+        self.audio_acc += dt * AUDIO_RATE as u64;
+        while self.audio_acc >= 1_000_000_000 {
+            self.audio_acc -= 1_000_000_000;
+            self.gen_sample();
+        }
+    }
+
+    fn gen_sample(&mut self) {
+        let spk = if self.spk_n > 0 { self.spk_sum as f32 / self.spk_n as f32 } else { 0.0 };
+        self.spk_sum = 0;
+        self.spk_n = 0;
+        let x = spk * 0.2;
+        let y = x - self.dc_prev + 0.995 * self.dc_l;
+        self.dc_prev = x;
+        self.dc_l = y;
+        let cd = self.ide[1].cdrom().map(|a| a.audio_sample()).unwrap_or((0, 0));
+        let (sl, sr) = self.sb.sample(AUDIO_RATE as f64, cd);
+        let fx = match self.sfx.as_mut() {
+            Some(f) => f(),
+            None => 0.0,
+        };
+        let gain = 2.5 / 32768.0;
+        let l = (y + sl * gain + fx) * self.volume;
+        let r = (y + sr * gain + fx) * self.volume;
+        let soft = |v: f32| if v.abs() < 0.8 { v } else { v.signum() * (0.8 + (v.abs() - 0.8).min(1.0) * 0.2) };
+        if self.audio_enabled && self.audio.len() < AUDIO_RATE as usize * 2 {
+            self.audio.push(soft(l));
+            self.audio.push(soft(r));
+        }
+    }
+
+    /// Update the A20 gate from the 8042 and port 92h.
+    pub fn a20(&self) -> bool {
+        self.kbc.a20 || self.port92 & 2 != 0
+    }
+}
+
+impl Default for Devices {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// ------------------------------------------------------------ I/O decoding
+
+fn is_ide_data(p: u16) -> bool {
+    p == 0x1F0 || p == 0x170
+}
+
+fn is_s3_engine(p: u16) -> bool {
+    p >= 0x4000 && (p & 0x03FF == 0x02E8 || p & 0x03FF == 0x02EA) && p != 0x42EA
+}
+
+pub fn io_read(b: &mut Bus, port: u16, sz: u8) -> u32 {
+    let now = cycles_to_ns(b.cycles);
+    b.dev.now = now;
+    if is_ide_data(port) && sz > 1 {
+        let ch = &mut b.dev.ide[(port == 0x170) as usize];
+        ch.now = now;
+        let lo = ch.data_read() as u32;
+        return if sz == 4 { lo | (ch.data_read() as u32) << 16 } else { lo };
+    }
+    if is_s3_engine(port) {
+        return b.dev.vga.engine_read(port, sz);
+    }
+    if (0xCF8..=0xCFF).contains(&port) && (port >= 0xCFC || sz == 4) {
+        return b.dev.pci.read(port, sz);
+    }
+    let mut v = 0u32;
+    for i in 0..sz as u16 {
+        v |= (io_read8(b, port.wrapping_add(i)) as u32) << (i * 8);
+    }
+    v
+}
+
+pub fn io_write(b: &mut Bus, port: u16, sz: u8, v: u32) {
+    let now = cycles_to_ns(b.cycles);
+    b.dev.now = now;
+    if is_ide_data(port) && sz > 1 {
+        let ch = &mut b.dev.ide[(port == 0x170) as usize];
+        ch.now = now;
+        ch.data_write(v as u16);
+        if sz == 4 {
+            ch.data_write((v >> 16) as u16);
+        }
+        return;
+    }
+    if is_s3_engine(port) {
+        b.dev.vga.engine_write(port, sz, v);
+        return;
+    }
+    if (0xCF8..=0xCFF).contains(&port) && (port >= 0xCFC || sz == 4) {
+        if let Some(bar) = b.dev.pci.write(port, sz, v) {
+            b.dev.vga.set_lfb_base(bar);
+        }
+        return;
+    }
+    for i in 0..sz as u16 {
+        io_write8(b, port.wrapping_add(i), (v >> (i * 8)) as u8);
+    }
+}
+
+fn sync(b: &mut Bus) {
+    let now = b.dev.now;
+    let Bus { ram, dev, .. } = b;
+    dev.tick(ram, now);
+}
+
+pub fn io_read8(b: &mut Bus, port: u16) -> u8 {
+    match port {
+        0x00..=0x0F | 0x80..=0x8F | 0xC0..=0xDF => {
+            if port == 0x80 {
+                return b.dev.post_code;
+            }
+            b.dev.dma.io_read(port)
+        }
+        0x20 | 0x21 | 0xA0 | 0xA1 => b.dev.pic.io_read(port),
+        0x40..=0x43 => {
+            sync(b);
+            b.dev.pit.io_read(port)
+        }
+        0x60 => {
+            sync(b);
+            let v = b.dev.kbc.read_data();
+            b.dev.int_dirty = true;
+            v
+        }
+        0x61 => {
+            sync(b);
+            // bit 4 toggles with DRAM refresh (every 15 us), bit 5 = PIT ch 2 out
+            let refresh = ((b.dev.now / 15_000) & 1) as u8;
+            (b.dev.port61 & 0x0F) | refresh << 4 | (b.dev.pit.ch[2].out as u8) << 5
+        }
+        0x64 => {
+            sync(b);
+            b.dev.kbc.read_status()
+        }
+        0x70 => 0xFF,
+        0x71 => {
+            sync(b);
+            b.dev.cmos.read_data()
+        }
+        0x92 => b.dev.port92,
+        0xF0..=0xFF => 0xFF,
+        0x1F0..=0x1F7 => {
+            sync(b);
+            b.dev.ide[0].read(port - 0x1F0)
+        }
+        0x3F6 => {
+            sync(b);
+            b.dev.ide[0].alt_status()
+        }
+        0x170..=0x177 => {
+            sync(b);
+            b.dev.ide[1].read(port - 0x170)
+        }
+        0x376 => {
+            sync(b);
+            b.dev.ide[1].alt_status()
+        }
+        0x3F0..=0x3F5 | 0x3F7 => {
+            sync(b);
+            b.fdc_read(port)
+        }
+        0x201 => 0xFF,
+        0x220..=0x22F | 0x388..=0x38B | 0x330 | 0x331 => {
+            sync(b);
+            b.dev.sb.io_read(port).unwrap_or(0xFF)
+        }
+        0x3F8..=0x3FF => b.dev.uart[0].read(port),
+        0x2F8..=0x2FF => b.dev.uart[1].read(port),
+        0x378 => 0xFF,
+        0x379 => 0xDF, // busy=0 (inverted: not busy)... selected, no paper error: printer offline
+        0x37A => 0xE0,
+        0x3B0..=0x3DF => {
+            if port == 0x3DA || port == 0x3BA {
+                sync(b);
+            }
+            b.dev.vga.io_read(port)
+        }
+        0x300..=0x31F => crate::net::ne2000_read(b, port),
+        0xCF9 => 0,
+        _ => 0xFF,
+    }
+}
+
+pub fn io_write8(b: &mut Bus, port: u16, v: u8) {
+    match port {
+        0x80 => {
+            b.dev.post_code = v;
+            b.dev.dma.io_write(port, v)
+        }
+        0x00..=0x0F | 0x81..=0x8F | 0xC0..=0xDF => b.dev.dma.io_write(port, v),
+        0x20 | 0x21 | 0xA0 | 0xA1 => {
+            b.dev.pic.io_write(port, v);
+            b.dev.int_dirty = true;
+        }
+        0x40..=0x43 => {
+            sync(b);
+            b.dev.pit.io_write(port, v)
+        }
+        0x60 => {
+            sync(b);
+            b.dev.kbc.write_data(v);
+            update_a20(b);
+        }
+        0x61 => {
+            sync(b);
+            b.dev.port61 = v;
+            b.dev.pit.set_gate2(v & 1 != 0);
+        }
+        0x64 => {
+            sync(b);
+            b.dev.kbc.write_cmd(v);
+            update_a20(b);
+        }
+        0x70 => {
+            sync(b);
+            b.dev.cmos.write_index(v)
+        }
+        0x71 => {
+            sync(b);
+            b.dev.cmos.write_data(v)
+        }
+        0x92 => {
+            let old = b.dev.port92;
+            b.dev.port92 = v & 0x03;
+            if v & 1 != 0 && old & 1 == 0 {
+                b.dev.reset_request = true;
+            }
+            update_a20(b);
+        }
+        0xF0 => {
+            // clear the FPU busy latch
+            b.dev.fpu_busy = false;
+            b.dev.pic.lower(13);
+        }
+        0xF1..=0xFF => {}
+        0x1F0..=0x1F7 => {
+            sync(b);
+            b.dev.ide[0].write(port - 0x1F0, v)
+        }
+        0x3F6 => {
+            sync(b);
+            b.dev.ide[0].write_devctl(v)
+        }
+        0x170..=0x177 => {
+            sync(b);
+            b.dev.ide[1].write(port - 0x170, v)
+        }
+        0x376 => {
+            sync(b);
+            b.dev.ide[1].write_devctl(v)
+        }
+        0x3F0..=0x3F5 | 0x3F7 => {
+            sync(b);
+            b.fdc_write(port, v)
+        }
+        0x220..=0x22F | 0x388..=0x38B | 0x330 | 0x331 => {
+            sync(b);
+            b.dev.sb.io_write(port, v);
+        }
+        0x3F8..=0x3FF => b.dev.uart[0].write(port, v),
+        0x2F8..=0x2FF => b.dev.uart[1].write(port, v),
+        0x3B0..=0x3DF => b.dev.vga.io_write(port, v),
+        0x300..=0x31F => crate::net::ne2000_write(b, port, v),
+        0xCF9 => {
+            if v & 4 != 0 {
+                b.dev.reset_request = true;
+            }
+        }
+        _ => {}
+    }
+}
+
+fn update_a20(b: &mut Bus) {
+    b.a20 = b.dev.a20();
+    if b.dev.kbc.reset_request {
+        b.dev.kbc.reset_request = false;
+        b.dev.reset_request = true;
+    }
+}
+
+// ------------------------------------------------------------ machine
+
+pub struct Machine {
+    pub cpu: Cpu,
+    pub bus: Bus,
+    pub bios: Bios,
+    pub turbo: bool,
+    pub powered: bool,
+    pub trace: bool,
+    next_tick: u64,
+}
+
+impl Machine {
+    pub fn new() -> Machine {
+        let mut bus = Bus::new(crate::bus::RAM_SIZE);
+        let bios = Bios::new();
+        bios.install_roms(&mut bus);
+        Machine { cpu: Cpu::new(), bus, bios, turbo: true, powered: false, trace: false, next_tick: 0 }
+    }
+
+    pub fn now(&self) -> u64 {
+        cycles_to_ns(self.cpu.cycles)
+    }
+
+    pub fn attach_hdd(&mut self, disk: Disk) {
+        self.bus.dev.ide[0].drives[0] = Some(Drive::new_ata(disk, "PC-5x86 HARD DISK 512MB"));
+    }
+
+    pub fn attach_host(&mut self, disk: Disk, fs: HostFs) {
+        self.bus.dev.ide[0].drives[1] = Some(Drive::new_ata(disk, "PC-5x86 HOST FOLDER DRIVE"));
+        self.bus.dev.hostfs = Some(fs);
+    }
+
+    pub fn attach_cdrom(&mut self) {
+        self.bus.dev.ide[1].drives[0] = Some(Drive::new_atapi());
+    }
+
+    /// Cold start: power on.
+    pub fn power_on(&mut self) {
+        self.powered = true;
+        let ram_len = self.bus.ram.len();
+        self.bus.ram.clear();
+        self.bus.ram.resize(ram_len, 0);
+        self.bus.dev.vga.vram.fill(0);
+        self.bus.dev.cmos.resync();
+        self.bus.dev.cmos.ram[0x0F] = 0;
+        self.reset(true);
+    }
+
+    pub fn power_off(&mut self) {
+        self.powered = false;
+        self.sync_host();
+        for c in self.bus.dev.ide.iter_mut() {
+            for d in c.drives.iter_mut().flatten() {
+                if let Some(a) = d.ata() {
+                    a.disk.flush();
+                }
+            }
+        }
+    }
+
+    /// CPU reset (reset button, 8042 pulse, triple fault). `cold` also
+    /// clears the warm-boot flag.
+    pub fn reset(&mut self, cold: bool) {
+        let cycles = self.cpu.cycles;
+        self.cpu = Cpu::new();
+        self.cpu.cycles = cycles;
+        self.cpu.slow = if self.turbo { 0 } else { 4 };
+        self.bus.a20 = false;
+        self.bus.dev.port92 = 0;
+        self.bus.dev.kbc.a20 = false;
+        self.bus.dev.reset_request = false;
+        if cold {
+            self.bus.ram[0x472] = 0;
+            self.bus.ram[0x473] = 0;
+            self.bus.dev.cmos.ram[0x0F] = 0;
+        }
+        self.bios.on_reset(cold);
+    }
+
+    pub fn set_turbo(&mut self, on: bool) {
+        self.turbo = on;
+        self.cpu.slow = if on { 0 } else { 4 };
+    }
+
+    /// Run until emulated time reaches `until` (ns).
+    pub fn run_until(&mut self, until: u64) {
+        if !self.powered {
+            self.cpu.cycles = ns_to_cycles(until).max(self.cpu.cycles);
+            return;
+        }
+        loop {
+            let now = cycles_to_ns(self.cpu.cycles);
+            if now >= until {
+                break;
+            }
+            if now >= self.next_tick {
+                let Bus { ram, dev, .. } = &mut self.bus;
+                dev.tick(ram, now);
+                self.next_tick = now + TICK_NS;
+                self.bios.periodic(&mut self.cpu, &mut self.bus, now);
+            }
+            if self.bus.dev.reset_request {
+                self.bus.dev.reset_request = false;
+                self.reset(false);
+                continue;
+            }
+            // interrupts
+            if self.bus.dev.int_dirty {
+                self.bus.dev.int_dirty = false;
+                self.bios.int_line = self.bus.dev.pic.has_pending();
+            }
+            if self.bios.int_line && self.cpu.irq_allowed() {
+                if let Some(v) = self.bus.dev.pic.ack() {
+                    self.bios.int_line = self.bus.dev.pic.has_pending();
+                    if self.cpu.hw_interrupt(&mut self.bus, v) == Step::Shutdown {
+                        self.triple_fault();
+                    }
+                } else {
+                    self.bios.int_line = false;
+                }
+            }
+            if self.cpu.halted {
+                // skip to the next device tick (or BIOS wake-up)
+                let mut t = self.next_tick.min(until);
+                if let Some(w) = self.bios.wake_at
+                    && w <= t
+                {
+                    t = w;
+                }
+                let c = ns_to_cycles(t).max(self.cpu.cycles + 1);
+                self.cpu.cycles = c;
+                if let Some(w) = self.bios.wake_at
+                    && cycles_to_ns(self.cpu.cycles) >= w
+                {
+                    self.bios.wake_at = None;
+                    self.cpu.halted = false;
+                }
+                continue;
+            }
+            // execute until the next device tick
+            let limit = ns_to_cycles(self.next_tick.min(until));
+            let mut n = 0;
+            while self.cpu.cycles < limit && n < 256 {
+                n += 1;
+                match self.cpu.step(&mut self.bus) {
+                    Step::Ok => {}
+                    Step::Halted => break,
+                    Step::Trap(s) => {
+                        crate::bios::service(self, s);
+                        if self.cpu.halted || self.bus.dev.reset_request {
+                            break;
+                        }
+                    }
+                    Step::Shutdown => {
+                        self.triple_fault();
+                        break;
+                    }
+                }
+                if self.bus.dev.int_dirty || self.bus.dev.reset_request {
+                    break;
+                }
+            }
+        }
+    }
+
+    fn triple_fault(&mut self) {
+        if self.trace {
+            eprintln!("triple fault at {:04X}:{:08X}", self.cpu.seg[crate::cpu::CS].sel, self.cpu.eip);
+        }
+        self.reset(false);
+    }
+
+    /// Write changes on the host folder drive back to the host.
+    pub fn sync_host(&mut self) {
+        let dev = &mut self.bus.dev;
+        if let (Some(fs), Some(d)) = (dev.hostfs.as_mut(), dev.ide[0].drives[1].as_mut())
+            && let Some(a) = d.ata()
+        {
+            fs.sync(&mut a.disk);
+        }
+    }
+
+    /// Called by the frontend about once per frame.
+    pub fn periodic_host(&mut self) {
+        let now = self.now();
+        let d = self.bus.dev.host_dirty_at;
+        if d != 0 && now > d + 1_000_000_000 {
+            self.bus.dev.host_dirty_at = 0;
+            self.sync_host();
+        }
+    }
+}
+
+impl Default for Machine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
