@@ -17,7 +17,7 @@
 
 mod disk;
 mod kbd;
-mod mouse;
+pub mod mouse;
 mod post;
 mod video;
 
@@ -76,6 +76,8 @@ pub struct Bios {
     pub vid: video::VideoState,
     pub disk: disk::DiskState,
     pub booted: bool,
+    /// CMOS options before Setup changed them (restored on "exit without saving")
+    setup_backup: Option<Vec<u8>>,
     pub power_off_request: bool,
     pub apm_idle: bool,
     pub event_wait: Option<(u32, u64)>,
@@ -254,6 +256,7 @@ impl Bios {
             vid: video::VideoState::default(),
             disk: disk::DiskState::default(),
             booted: false,
+            setup_backup: None,
             power_off_request: false,
             apm_idle: false,
             event_wait: None,
@@ -476,6 +479,10 @@ impl Bios {
 
 /// Entry from the CPU loop: service `n` was trapped.
 pub fn service(m: &mut Machine, n: u8) {
+    if n == SVC_POST {
+        m.bus.dev.now = m.now();
+        return post::service(m);
+    }
     let now = m.now();
     let Machine { cpu, bus, bios, .. } = m;
     bus.dev.now = now;
@@ -520,7 +527,6 @@ pub fn service(m: &mut Machine, n: u8) {
             bus.dev.pic.io_write(0x20, 0x20);
             bus.dev.int_dirty = true;
         }
-        SVC_POST => post::service(m),
         SVC_APM => bios.apm(cpu, bus, now, true),
         SVC_PCI32 => bios.pci_bios(cpu, bus),
         SVC_BIOS32 => {
@@ -1131,4 +1137,10 @@ pub(crate) fn hdpt_offsets() -> [u16; 2] {
 
 pub(crate) fn int74_return(params: bool) -> u16 {
     if params { OFF_INT74_RET_PARAMS } else { OFF_INT74_RET }
+}
+
+/// Refresh the built-in mouse driver's cursor overlay after host input.
+pub fn mouse_cursor_update(m: &mut Machine) {
+    let Machine { cpu, bus, bios, .. } = m;
+    mouse::update_soft_cursor(bios, cpu, bus);
 }

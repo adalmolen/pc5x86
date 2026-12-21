@@ -57,7 +57,7 @@ impl Cmos {
         self.fix_options_sum();
     }
 
-    fn options_valid(&self) -> bool {
+    pub fn options_valid(&self) -> bool {
         self.ram[OPT_SUM] == self.options_sum()
     }
 

@@ -766,3 +766,135 @@ impl Default for Machine {
         Self::new()
     }
 }
+
+// ------------------------------------------------------------ media and input
+
+/// Geometry of the 512 MB hard disk.
+pub const HDD_GEOMETRY: (u32, u32, u32) = (1040, 16, 63);
+
+impl Machine {
+    /// Open (or create empty) the hard disk image for C:.
+    pub fn open_hdd(&mut self, path: &std::path::Path) -> std::io::Result<()> {
+        let (c, h, s) = HDD_GEOMETRY;
+        let size = c as u64 * h as u64 * s as u64 * 512;
+        if !path.exists() {
+            Disk::create_blank(path, size)?;
+        }
+        let disk = Disk::open(path, crate::disk::DiskKind::Hard, Some(HDD_GEOMETRY))?;
+        self.attach_hdd(disk);
+        Ok(())
+    }
+
+    /// Build the host folder drive D: from a folder.
+    pub fn open_host_dir(&mut self, dir: &std::path::Path, write_back: bool) -> std::io::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        let (disk, fs) = HostFs::build(dir, write_back)?;
+        self.attach_host(disk, fs);
+        Ok(())
+    }
+
+    pub fn insert_floppy(&mut self, path: &std::path::Path) -> std::io::Result<()> {
+        let d = Disk::open(path, crate::disk::DiskKind::Floppy, None)?;
+        self.bus.dev.floppy[0] = Some(d);
+        self.bus.dev.fdc.changed[0] = true;
+        Ok(())
+    }
+
+    pub fn eject_floppy(&mut self) {
+        if let Some(d) = self.bus.dev.floppy[0].as_mut() {
+            d.flush();
+        }
+        self.bus.dev.floppy[0] = None;
+        self.bus.dev.fdc.changed[0] = true;
+    }
+
+    pub fn insert_cd(&mut self, path: &std::path::Path) -> std::io::Result<()> {
+        let img = crate::dev::cdimage::CdImage::open(path)?;
+        if self.bus.dev.ide[1].drives[0].is_none() {
+            self.attach_cdrom();
+        }
+        if let Some(d) = self.bus.dev.ide[1].drives[0].as_mut() {
+            if let Some(a) = d.atapi() {
+                a.insert(img);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn eject_cd(&mut self) {
+        if let Some(d) = self.bus.dev.ide[1].drives[0].as_mut() {
+            if let Some(a) = d.atapi() {
+                a.eject();
+            }
+        }
+    }
+
+    /// Feed a set 1 scan code byte sequence (make and break codes).
+    pub fn key_codes(&mut self, codes: &[u8]) {
+        let mut i = 0;
+        while i < codes.len() {
+            let (seq, n) = if codes[i] == 0xE0 && i + 1 < codes.len() { (vec![0xE0, codes[i + 1]], 2) } else { (vec![codes[i]], 1) };
+            let last = *seq.last().unwrap();
+            let mut make = seq.clone();
+            *make.last_mut().unwrap() = last & 0x7F;
+            if last & 0x80 != 0 {
+                self.bus.dev.kbc.key_up(&make);
+            } else {
+                self.bus.dev.kbc.key_down(&make);
+            }
+            i += n;
+        }
+        self.bus.dev.int_dirty = true;
+    }
+
+    /// Relative host mouse motion (captured mouse) and buttons.
+    pub fn mouse_relative(&mut self, dx: f64, dy: f64, buttons: u8) {
+        if self.bus.dev.kbc.mouse.enabled {
+            self.bus.dev.kbc.mouse_motion(dx.round() as i32, dy.round() as i32, buttons);
+        } else {
+            self.bios.mouse.motion(dx, dy);
+            self.bios.mouse.set_buttons(buttons);
+            crate::bios::mouse_cursor_update(self);
+        }
+    }
+
+    /// Absolute host pointer position as a fraction of the screen (hover
+    /// mode with the built-in driver).
+    pub fn mouse_absolute(&mut self, fx: f64, fy: f64, dfx: f64, dfy: f64, buttons: u8) {
+        self.bios.mouse.move_to_fraction(fx, fy, dfx, dfy);
+        self.bios.mouse.set_buttons(buttons);
+        crate::bios::mouse_cursor_update(self);
+    }
+
+    /// The software owns the PS/2 mouse (Windows, a DOS mouse driver).
+    pub fn ps2_mouse_in_use(&self) -> bool {
+        self.bus.dev.kbc.mouse.enabled
+    }
+
+    /// The text on a text-mode screen (for tests).
+    pub fn screen_text(&mut self) -> String {
+        let v = &self.bus.dev.vga;
+        let cols = (v.crtc[1] as usize + 1).clamp(1, 200);
+        let rows = (self.bus.ram[0x484] as usize + 1).clamp(1, 100);
+        let start = ((v.crtc[0x0C] as usize) << 8) | v.crtc[0x0D] as usize;
+        let mut s = String::new();
+        for r in 0..rows {
+            let mut line = String::new();
+            for c in 0..cols {
+                let a = ((start + r * cols + c) * 2) << 2;
+                let ch = v.vram[a & (crate::dev::vga::VRAM_SIZE - 1)];
+                line.push(match ch {
+                    32..=126 => ch as char,
+                    0 => ' ',
+                    0xB3 | 0xBA => '|',
+                    0xC4 | 0xCD => '-',
+                    0xC9 | 0xBB | 0xC8 | 0xBC | 0xCC | 0xB9 | 0xD1 | 0xCF | 0xC7 | 0xB6 | 0xC5 => '+',
+                    _ => '.',
+                });
+            }
+            s.push_str(line.trim_end());
+            s.push('\n');
+        }
+        s
+    }
+}

@@ -189,7 +189,8 @@ impl CdImage {
             TrackKind::Mode2_2352 => 24,
         };
         let off = t.offset + (lba - t.start) as u64 * t.sector_size as u64 + skip;
-        let f = &mut self.files[t.file];
+        let file = t.file;
+        let f = &mut self.files[file];
         f.seek(SeekFrom::Start(off)).is_ok() && f.read_exact(&mut buf[..2048]).is_ok()
     }
 
