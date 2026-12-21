@@ -1551,9 +1551,9 @@ pub fn sincos(x: Big) -> (Big, Big) {
         0
     } else {
         // round to nearest
-        let sh = 127 - qf.e;
-        let ip = qf.m >> sh;
-        let frac_half = if sh > 0 { (qf.m >> (sh - 1)) & 1 } else { 0 };
+        let sh = (127 - qf.e) as u32;
+        let ip = qf.m.checked_shr(sh).unwrap_or(0);
+        let frac_half = if sh > 0 { qf.m.checked_shr(sh - 1).unwrap_or(0) & 1 } else { 0 };
         let v = (ip + frac_half) as i128;
         if qf.sign { -v } else { v }
     };
