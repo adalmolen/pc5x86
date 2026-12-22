@@ -369,6 +369,14 @@ impl Vga {
 
     // ------------------------------------------------------------ ports
     pub fn io_read(&mut self, port: u16) -> u8 {
+        let v = self.io_read_inner(port);
+        if self.trace && port != 0x3DA && port != 0x3BA {
+            eprintln!("vga: in  {port:03X} -> {v:02X}");
+        }
+        v
+    }
+
+    fn io_read_inner(&mut self, port: u16) -> u8 {
         let mono = !self.color_io();
         match port {
             0x3B4 | 0x3B5 | 0x3BA if !mono => 0xFF,

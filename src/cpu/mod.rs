@@ -565,6 +565,45 @@ impl Cpu {
     }
 
     /// Translate without side effects or faults (debugger / BIOS use).
+    /// Debug: raw PTE for a linear address (0xFFFFFFFF if the PDE is not present).
+    pub fn peek_pte(&self, bus: &mut Bus, lin: u32) -> u32 {
+        if !self.paging {
+            return 0;
+        }
+        let pde = bus.read_phys32((self.cr3 & 0xFFFF_F000) | ((lin >> 20) & 0xFFC));
+        if pde & 1 == 0 {
+            return 0xFFFF_FFFF;
+        }
+        bus.read_phys32((pde & 0xFFFF_F000) | ((lin >> 10) & 0xFFC))
+    }
+
+    /// Like `peek_translate`, for a write done on the guest's behalf (BIOS
+    /// services, disk buffers): sets the accessed and dirty bits the way a
+    /// CPU store would, so paging code sees the page as modified.
+    pub fn peek_translate_write(&self, bus: &mut Bus, lin: u32) -> Option<u32> {
+        let a20mask = if bus.a20 { 0xFFFF_FFFF } else { 0xFFEF_FFFF };
+        if !self.paging {
+            return Some(lin & a20mask);
+        }
+        let pde_addr = ((self.cr3 & 0xFFFF_F000) | ((lin >> 20) & 0xFFC)) & a20mask;
+        let pde = bus.read_phys32(pde_addr);
+        if pde & 1 == 0 {
+            return None;
+        }
+        let pte_addr = ((pde & 0xFFFF_F000) | ((lin >> 10) & 0xFFC)) & a20mask;
+        let pte = bus.read_phys32(pte_addr);
+        if pte & 1 == 0 {
+            return None;
+        }
+        if pde & 0x20 == 0 {
+            bus.write_phys32(pde_addr, pde | 0x20);
+        }
+        if pte & 0x60 != 0x60 {
+            bus.write_phys32(pte_addr, pte | 0x60);
+        }
+        Some(((pte & 0xFFFF_F000) | (lin & 0xFFF)) & a20mask)
+    }
+
     pub fn peek_translate(&self, bus: &mut Bus, lin: u32) -> Option<u32> {
         let a20mask = if bus.a20 { 0xFFFF_FFFF } else { 0xFFEF_FFFF };
         if !self.paging {

@@ -66,6 +66,10 @@ pub struct Devices {
     pub port61: u8,
     pub port92: u8,
     pub post_code: u8,
+    /// Register writes the video BIOS replays with real OUT instructions
+    /// (read back through port E6h by the ROM), so that a display driver
+    /// that tracks the VGA through trapped I/O sees a mode set.
+    pub vga_replay: std::collections::VecDeque<u8>,
     pub fx: Fx,
     pub trace_fdc: bool,
     pub reset_request: bool,
@@ -117,6 +121,7 @@ impl Devices {
             port61: 0,
             port92: 0,
             post_code: 0,
+            vga_replay: std::collections::VecDeque::new(),
             fx: Fx::default(),
             trace_fdc: std::env::var_os("PC5X86_TRACE_FDC").is_some(),
             reset_request: false,
@@ -429,6 +434,13 @@ pub fn io_read(b: &mut Bus, port: u16, sz: u8) -> u32 {
         b.dev.ne_irq();
         return v;
     }
+    if port == 0xE6 {
+        let mut v = 0u32;
+        for i in 0..sz {
+            v |= (b.dev.vga_replay.pop_front().unwrap_or(0) as u32) << (i * 8);
+        }
+        return v;
+    }
     if is_s3_engine(port) {
         return b.dev.vga.engine_read(port, sz);
     }
@@ -677,6 +689,9 @@ pub struct Machine {
     next_tick: u64,
     trace_irq: u32,
     trace_steps: u32,
+    watch_last: u32,
+    /// debug: PC5X86_WATCH_LIN=hex logs PTE changes for that page while tracing
+    watch_lin: Option<u32>,
 }
 
 impl Machine {
@@ -684,7 +699,7 @@ impl Machine {
         let mut bus = Bus::new(crate::bus::RAM_SIZE);
         let bios = Bios::new();
         bios.install_roms(&mut bus);
-        Machine { cpu: Cpu::new(), bus, bios, turbo: true, powered: false, trace: false, next_tick: 0, trace_irq: std::env::var("PC5X86_TRACE_IRQ").ok().and_then(|v| v.parse().ok()).unwrap_or(0), trace_steps: 0 }
+        Machine { cpu: Cpu::new(), bus, bios, turbo: true, powered: false, trace: false, next_tick: 0, trace_irq: std::env::var("PC5X86_TRACE_IRQ").ok().and_then(|v| v.parse().ok()).unwrap_or(0), trace_steps: 0, watch_last: 0, watch_lin: std::env::var("PC5X86_WATCH_LIN").ok().and_then(|v| u32::from_str_radix(&v, 16).ok()) }
     }
 
     pub fn now(&self) -> u64 {
@@ -824,14 +839,34 @@ impl Machine {
             }
             // execute until the next device tick
             let limit = ns_to_cycles(self.next_tick.min(until));
+            if self.bios.trace_after_mode > 0 {
+                self.trace_steps = self.bios.trace_after_mode;
+                self.bios.trace_after_mode = 0;
+            }
             let mut n = 0;
             while self.cpu.cycles < limit && n < 256 {
                 n += 1;
                 let r = if self.trace_steps > 0 {
                     self.trace_steps -= 1;
                     let c = &self.cpu;
-                    eprintln!("  step {:04X}:{:08X} vm={} AX={:08X} SP={:08X}", c.seg[crate::cpu::CS].sel, c.eip, c.eflags >> 17 & 1, c.r[0], c.r[4]);
-                    self.cpu.step(&mut self.bus)
+                    let lin = c.seg[crate::cpu::CS].base.wrapping_add(c.eip);
+                    let mut code = [0u8; 8];
+                    for (k, b) in code.iter_mut().enumerate() {
+                        if let Some(p) = c.peek_translate(&mut self.bus, lin.wrapping_add(k as u32)) {
+                            *b = self.bus.read_phys8(p);
+                        }
+                    }
+                    let ph = c.peek_translate(&mut self.bus, lin).unwrap_or(u32::MAX);
+                    eprintln!("  step {:04X}:{:08X} lin={:08X} ph={:08X} vm={} EAX={:08X} EBX={:08X} ECX={:08X} EDX={:08X} ESI={:08X} EDI={:08X} SP={:08X} code {:02X?}", c.seg[crate::cpu::CS].sel, c.eip, lin, ph, c.eflags >> 17 & 1, c.r[0], c.r[3], c.r[1], c.r[2], c.r[6], c.r[7], c.r[4], code);
+                    let r = self.cpu.step(&mut self.bus);
+                    if let Some(w) = self.watch_lin {
+                        let now = self.cpu.peek_pte(&mut self.bus, w);
+                        if now != self.watch_last {
+                            eprintln!("  watch {:08X}: pte {:08X} -> {:08X}", w, self.watch_last, now);
+                            self.watch_last = now;
+                        }
+                    }
+                    r
                 } else {
                     self.cpu.run_slice(&mut self.bus, limit)
                 };

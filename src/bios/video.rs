@@ -15,6 +15,8 @@ pub static FONT16: &[u8; 4096] = include_bytes!("../../assets/font8x16.bin");
 pub const OFF_INT10: u16 = 0x0100;
 const OFF_VESA_WIN: u16 = 0x0110;
 const OFF_SAVE_PTR: u16 = 0x0200;
+/// replays the register writes of a mode set with real OUTs, then IRET
+const OFF_REPLAY: u16 = 0x0120;
 const OFF_PARAMS: u16 = 0x0300; // 64-byte VGA parameter tables
 const OFF_FUNC_TABLE: u16 = 0x0B00;
 const OFF_OEM: u16 = 0x0B20;
@@ -278,6 +280,76 @@ fn svga_timing(w: u16, h: u16) -> (u8, [u8; 25], [u8; 2]) {
     }
 }
 
+// ------------------------------------------------------------ register replay
+
+/// push ax / push dx / push bx
+/// l: mov dx,0E6h / in ax,dx / test ax,ax / jz e / mov bx,ax / in al,dx
+///    mov dx,bx / test dh,80h / jz o / and dh,7Fh / in al,dx / jmp l
+/// o: out dx,al / jmp l
+/// e: pop bx / pop dx / pop ax / iret
+const REPLAY_CODE: [u8; 36] = [
+    0x50, 0x52, 0x53, // push ax, dx, bx
+    0xBA, 0xE6, 0x00, // l: mov dx,0E6h
+    0xED, // in ax,dx
+    0x85, 0xC0, // test ax,ax
+    0x74, 0x13, // jz e
+    0x8B, 0xD8, // mov bx,ax
+    0xEC, // in al,dx
+    0x8B, 0xD3, // mov dx,bx
+    0xF6, 0xC6, 0x80, // test dh,80h
+    0x74, 0x06, // jz o
+    0x80, 0xE6, 0x7F, // and dh,7Fh
+    0xEC, // in al,dx
+    0xEB, 0xE8, // jmp l
+    0xEE, // o: out dx,al
+    0xEB, 0xE5, // jmp l
+    0x5B, 0x5A, 0x58, // e: pop bx, dx, ax
+    0xCF, // iret
+    0x90, 0x90,
+];
+
+/// Queue the complete standard VGA register state for [`REPLAY_CODE`].
+fn queue_replay(bus: &mut Bus) {
+    let v = &bus.dev.vga;
+    let mut q: Vec<(u16, u8)> = Vec::with_capacity(900);
+    let crt: u16 = if v.misc & 1 != 0 { 0x3D4 } else { 0x3B4 };
+    q.push((0x3C2, v.misc));
+    for i in 0..5u8 {
+        q.push((0x3C4, i));
+        q.push((0x3C5, v.seq[i as usize]));
+    }
+    q.push((crt, 0x11));
+    q.push((crt + 1, v.crtc[0x11] & 0x7F));
+    for i in 0..0x19u8 {
+        q.push((crt, i));
+        q.push((crt + 1, v.crtc[i as usize]));
+    }
+    for i in 0..9u8 {
+        q.push((0x3CE, i));
+        q.push((0x3CF, v.gc[i as usize]));
+    }
+    q.push((0x8000 | (crt + 6), 0));
+    for i in 0..0x15u8 {
+        q.push((0x3C0, i));
+        q.push((0x3C0, v.attr[i as usize]));
+    }
+    q.push((0x3C0, 0x20));
+    q.push((0x3C6, v.dac_mask));
+    q.push((0x3C8, 0));
+    for p in v.pal.iter() {
+        for &c in p {
+            q.push((0x3C9, c));
+        }
+    }
+    let r = &mut bus.dev.vga_replay;
+    r.clear();
+    for (port, val) in q {
+        r.extend(port.to_le_bytes());
+        r.push_back(val);
+    }
+    r.extend([0, 0]);
+}
+
 // ------------------------------------------------------------ state
 
 pub struct VideoState {
@@ -325,8 +397,12 @@ pub fn install_rom(v: &mut [u8]) {
     // INT 10h entry and VESA window function (far call)
     put(v, OFF_INT10, &[0xFB, 0xE6, 0xE7, 0xEB, 0x01, 0x10, 0xCF]);
     put(v, OFF_VESA_WIN, &[0xE6, 0xE7, 0xEB, 0x01, SVC_VESA_WIN, 0xCB]);
-    // parameter tables in the IBM order (modes 0-3, 4-6, 7, 8-C unused, D-13)
-    let order: [u8; 29] = [0, 1, 2, 3, 4, 5, 6, 7, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0D, 0x0E, 0xFF, 0xFF, 0x0F, 0x10, 0xFF, 0xFF, 0xFF, 0xFF, 0x11, 0x12, 0x13, 0xFF, 0xFF, 0xFF];
+    put(v, OFF_REPLAY, &REPLAY_CODE);
+    // parameter tables in the IBM VGA order: 00-07 modes 0-7, 08-0C unused,
+    // 0D-0E modes D-E, 0F-10 modes F/10 (64 KB), 11-12 modes F/10 (256 KB),
+    // 13-14 text 350 lines, 15-17 text 400 lines (0/1, 2/3, 7),
+    // 18-1A modes 11-13. Windows' 386 display driver reads these.
+    let order: [u8; 29] = [0, 1, 2, 3, 4, 5, 6, 7, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0D, 0x0E, 0x0F, 0x10, 0x0F, 0x10, 1, 3, 1, 3, 7, 0x11, 0x12, 0x13, 0xFF, 0xFF];
     for (i, &m) in order.iter().enumerate() {
         if let Some(sm) = std_mode(m) {
             put(v, OFF_PARAMS + i as u16 * 64, &param_entry(sm));
@@ -412,7 +488,7 @@ pub fn default_256() -> [[u8; 3]; 256] {
 
 fn load_dac(bus: &mut Bus, mode: u8, grey: bool) {
     let v = &mut bus.dev.vga;
-    let mut set = |v: &mut crate::dev::vga::Vga, i: usize, c: [u8; 3]| {
+    let set = |v: &mut crate::dev::vga::Vga, i: usize, c: [u8; 3]| {
         let c = if grey {
             let g = ((c[0] as u32 * 30 + c[1] as u32 * 59 + c[2] as u32 * 11 + 50) / 100) as u8;
             [g, g, g]
@@ -616,6 +692,7 @@ pub fn set_mode(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, al: u8) {
     }
     if b.trace10 {
         eprintln!("int10: mode {mode:02X} set");
+
     }
 }
 
@@ -1126,10 +1203,27 @@ pub fn int10(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64) {
     b.vid.calls += 1;
     if b.trace10 && f != 0x0E {
         eprintln!("int10: AX={:04X} BX={:04X} CX={:04X} DX={:04X} ES={:04X} BP={:04X}", ax(c), bx(c), cx(c), dx(c), c.seg[ES].sel, c.r[EBP] as u16);
+        // debugging aid: PC5X86_TRACE_AFTER=AX:BX:steps traces the CPU after that call
+        if let Ok(spec) = std::env::var("PC5X86_TRACE_AFTER") {
+            let p: Vec<&str> = spec.split(':').collect();
+            if p.len() == 3
+                && u16::from_str_radix(p[0], 16).ok() == Some(ax(c))
+                && u16::from_str_radix(p[1], 16).ok() == Some(bx(c))
+            {
+                b.trace_after_mode = p[2].parse().unwrap_or(0);
+            }
+        }
     }
     match f {
         0x00 => {
             set_mode(b, c, bus, al(c));
+            // Let a driver that traps the VGA ports (Windows 386 enhanced
+            // mode) see the new register values: return through the replay
+            // routine instead of the IRET.
+            if c.seg[CS].sel == VROM_SEG && c.eip == OFF_INT10 as u32 + 6 {
+                queue_replay(bus);
+                c.eip = OFF_REPLAY as u32;
+            }
             let m = al(c) & 0x7F;
             set_lo(c, EAX, if m <= 7 && m != 6 { 0x30 } else if m == 6 { 0x3F } else { 0x20 });
         }

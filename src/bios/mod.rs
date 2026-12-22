@@ -85,6 +85,8 @@ pub struct Bios {
     pub trace_rom: bool,
     pub trace13: bool,
     pub trace10: bool,
+    /// debugging: instructions to trace after the next mode set
+    pub trace_after_mode: u32,
     pub trace33: bool,
     pub quick_boot: bool,
     pub boot_override: Option<u8>,
@@ -162,7 +164,7 @@ pub fn rd8(c: &Cpu, b: &mut Bus, lin: u32) -> u8 {
     }
 }
 pub fn wr8(c: &Cpu, b: &mut Bus, lin: u32, v: u8) {
-    if let Some(p) = c.peek_translate(b, lin) {
+    if let Some(p) = c.peek_translate_write(b, lin) {
         b.write_phys8(p, v);
     }
 }
@@ -191,7 +193,7 @@ pub fn wr_block(c: &Cpu, b: &mut Bus, lin: u32, buf: &[u8]) {
     while i < buf.len() {
         let l = lin.wrapping_add(i as u32);
         let n = (0x1000 - (l & 0xFFF) as usize).min(buf.len() - i);
-        match c.peek_translate(b, l) {
+        match c.peek_translate_write(b, l) {
             Some(p) if b.is_ram_page(p) && (p as usize + n) <= b.ram.len() => {
                 b.ram[p as usize..p as usize + n].copy_from_slice(&buf[i..i + n]);
             }
@@ -264,6 +266,7 @@ impl Bios {
             trace_rom: std::env::var_os("PC5X86_TRACE_ROM").is_some(),
             trace13: std::env::var_os("PC5X86_TRACE_INT13").is_some(),
             trace10: std::env::var_os("PC5X86_TRACE_INT10").is_some(),
+            trace_after_mode: 0,
             trace33: std::env::var_os("PC5X86_TRACE_INT33").is_some(),
             quick_boot: false,
             boot_override: None,
