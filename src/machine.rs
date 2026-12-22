@@ -296,9 +296,15 @@ impl Devices {
         // video frame clock
         self.vga.tick(now);
         // speaker integration and audio
-        self.spk_n += 1;
-        if self.speaker_on() {
+        self.spk_n += 2;
+        let c2 = &self.pit.ch[2];
+        if self.port61 & 3 == 3 && c2.counting && c2.mode & 3 == 3 && c2.reload != 0 && c2.reload < 1_193_182 / 14_000 {
+            // A square wave above hearing: the cone just sits at its average
+            // position (sampling it at the tick rate would alias it into an
+            // audible whistle).
             self.spk_sum += 1;
+        } else if self.speaker_on() {
+            self.spk_sum += 2;
         }
         self.audio_acc += dt * AUDIO_RATE as u64;
         while self.audio_acc >= 1_000_000_000 {
