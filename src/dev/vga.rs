@@ -1,4 +1,4 @@
-//! S3 Trio64 (86C764) PCI graphics adapter with 1 MB of video memory.
+//! S3 Trio64 (86C764) PCI graphics adapter with 4 MB of video memory.
 //!
 //! Full VGA (sequencer, graphics controller with latches and all write and
 //! read modes, CRTC, attribute controller, 256-colour DAC) plus the S3
@@ -12,7 +12,7 @@
 
 use super::s3accel::Engine;
 
-pub const VRAM_SIZE: usize = 1024 * 1024;
+pub const VRAM_SIZE: usize = 4 * 1024 * 1024;
 const VRAM_MASK: usize = VRAM_SIZE - 1;
 
 pub struct Vga {
@@ -151,7 +151,7 @@ impl Vga {
         self.crtc[0x2F] = 0x00;
         self.crtc[0x30] = 0xE1;
         self.crtc[0x32] = 0x00;
-        self.crtc[0x36] = 0xC2 | 0x0C; // 1 MB, PCI, fast page mode
+        self.crtc[0x36] = 0x02 | 0x0C; // 4 MB, PCI, fast page mode
         self.crtc[0x37] = 0xFF;
         self.crtc[0x59] = (self.lfb_base >> 24) as u8;
         self.crtc[0x5A] = (self.lfb_base >> 16) as u8;

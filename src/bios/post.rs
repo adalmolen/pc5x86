@@ -240,7 +240,7 @@ fn summary(b: &mut Bios, c: &Cpu, bus: &mut Bus) {
         format!("║ Co-Processor    : {:<19}│ Extended Memory  : {:<18}║", "Installed", "7168K"),
         format!("║ CPU Clock       : {:<19}│ Cache Memory     : {:<18}║", "133MHz", "16K WB internal"),
         "╟──────────────────────────────────────┼──────────────────────────────────────╢".to_string(),
-        format!("║ Diskette A:     : {:<19}│ Display Type     : {:<18}║", fl, "PCI SVGA, 1MB"),
+        format!("║ Diskette A:     : {:<19}│ Display Type     : {:<18}║", fl, "PCI SVGA, 4MB"),
         format!("║ Pri. Master Disk: {:<19}│ Serial Port(s)   : {:<18}║", pm, "3F8 2F8"),
         format!("║ Pri. Slave  Disk: {:<19}│ Parallel Port(s) : {:<18}║", ps, "378"),
         format!("║ Sec. Master Disk: {:<19}│ Sound            : {:<18}║", sm, "SB16 A220 I5 D1"),

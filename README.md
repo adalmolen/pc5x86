@@ -46,7 +46,7 @@ There is nothing to install or build.
 | Hard disk C: | 512 MB IDE (1040 cylinders, 16 heads, 63 sectors, LBA), file `hdd-c.img` |
 | Diskette A: | 3½" 1.44 MB (also 720 KB) |
 | CD-ROM | 4x ATAPI drive on the secondary IDE channel: ISO and CUE/BIN images, CD audio, El Torito boot |
-| Video | S3 Trio64 (PCI, 1 MB): VGA text and graphics, mode X, VESA (VBE 2.0) modes up to 1024x768 in 256 colours and 800x600 in 65,536 colours, linear frame buffer, hardware cursor, 2D engine, DPMS stand-by |
+| Video | S3 Trio64 (PCI, 4 MB): VGA text and graphics, mode X, VESA (VBE 2.0) modes up to 1024x768 in 256, 32,768, 65,536 or 16.7 million colours, linear frame buffer, hardware cursor, 2D engine, DPMS stand-by |
 | Sound | Sound Blaster 16 (DSP 4.05, 8- and 16-bit DMA, CT1745 mixer, OPL3 FM music, MPU-401 port) at A220 I5 D1 H5 P330, plus the PC speaker |
 | Mouse | PS/2 mouse, plus a mouse driver built into the BIOS (INT 33h) |
 | Network | NE2000-compatible card at I/O 300h, IRQ 10, connected to the internet through a built-in NAT router (off by default) |
@@ -207,6 +207,14 @@ display driver for the **S3 Trio64** (from the S3 driver diskette) for
 800x600 in 256 or 65,536 colours, the **Sound Blaster 16** driver
 (port 220, IRQ 5, DMA 1 and 5) and the **PS/2 mouse**. In Windows, click
 the picture to capture the mouse.
+
+For 1024x768 in 65,536 or 16.7 million colours without a vendor driver,
+the free VESA driver [vbesvga.drv](https://github.com/PluMGMK/vbesvga.drv)
+works well: run its `SETUP.EXE` from DOS and pick 1024x768 with 16 or 24
+bits. It needs no changes to the PC; it uses the linear frame buffer of
+the VESA BIOS.
+
+Windows 3.1 also works with `EMM386` and `DOS=HIGH,UMB` in `CONFIG.SYS`.
 
 ### 4. The network
 

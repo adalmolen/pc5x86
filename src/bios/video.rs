@@ -227,7 +227,7 @@ struct VMode {
     bpp: u8,
 }
 
-const VESA_MODES: [VMode; 10] = [
+const VESA_MODES: [VMode; 15] = [
     VMode { num: 0x100, w: 640, h: 400, bpp: 8 },
     VMode { num: 0x101, w: 640, h: 480, bpp: 8 },
     VMode { num: 0x102, w: 800, h: 600, bpp: 4 },
@@ -238,6 +238,11 @@ const VESA_MODES: [VMode; 10] = [
     VMode { num: 0x111, w: 640, h: 480, bpp: 16 },
     VMode { num: 0x113, w: 800, h: 600, bpp: 15 },
     VMode { num: 0x114, w: 800, h: 600, bpp: 16 },
+    VMode { num: 0x112, w: 640, h: 480, bpp: 32 },
+    VMode { num: 0x115, w: 800, h: 600, bpp: 32 },
+    VMode { num: 0x116, w: 1024, h: 768, bpp: 15 },
+    VMode { num: 0x117, w: 1024, h: 768, bpp: 16 },
+    VMode { num: 0x118, w: 1024, h: 768, bpp: 32 },
 ];
 
 fn vesa_mode(n: u16) -> Option<VMode> {
@@ -253,6 +258,7 @@ impl VMode {
         match self.bpp {
             4 => 1,
             8 => 1,
+            32 => 4,
             _ => 2,
         }
     }
@@ -276,7 +282,7 @@ fn svga_timing(w: u16, h: u16) -> (u8, [u8; 25], [u8; 2]) {
         // 40 MHz: SR12 = 2A, SR13 = 41
         (800, 600) => (0x2F, [0x7F, 0x63, 0x64, 0x83, 0x69, 0x19, 0x72, 0xF0, 0x00, 0x60, 0, 0, 0, 0, 0, 0, 0x59, 0x0D, 0x57, 0x64, 0x00, 0x58, 0x73, 0xE3, 0xFF], [0x2A, 0x41]),
         // 65 MHz: SR12 = 29, SR13 = 62
-        _ => (0xEF, [0xA3, 0x7F, 0x80, 0x87, 0x83, 0x94, 0x24, 0xFF, 0x00, 0x60, 0, 0, 0, 0, 0, 0, 0x03, 0x09, 0xFF, 0x80, 0x00, 0x00, 0x25, 0xE3, 0xFF], [0x29, 0x62]),
+        _ => (0xEF, [0xA3, 0x7F, 0x80, 0x87, 0x83, 0x94, 0x24, 0xFD, 0x00, 0x60, 0, 0, 0, 0, 0, 0, 0x03, 0x09, 0xFF, 0x80, 0x00, 0x00, 0x25, 0xE3, 0xFF], [0x29, 0x62]),
     }
 }
 
@@ -733,6 +739,7 @@ fn set_vesa_mode(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, req: u16) -> bool {
         v.crtc[0x67] = match m.bpp {
             15 => 0x30,
             16 => 0x50,
+            32 => 0xD0,
             _ => 0x00,
         };
         let wbits = match m.w {
@@ -740,7 +747,12 @@ fn set_vesa_mode(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, req: u16) -> bool {
             800 => 0x80,
             _ => 0x00,
         };
-        v.crtc[0x50] = wbits | if m.bpp > 8 { 0x10 } else { 0 };
+        v.crtc[0x50] = wbits
+            | match m.bpp {
+                8 => 0x00,
+                32 => 0x30,
+                _ => 0x10,
+            };
         if lfb {
             v.crtc[0x58] = (v.crtc[0x58] & !0x13) | 0x11;
         }
@@ -1691,7 +1703,7 @@ fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
             blk[6..10].copy_from_slice(&fp(OFF_OEM));
             blk[10..14].copy_from_slice(&0u32.to_le_bytes());
             blk[14..18].copy_from_slice(&fp(OFF_MODES));
-            blk[18..20].copy_from_slice(&16u16.to_le_bytes());
+            blk[18..20].copy_from_slice(&((crate::dev::vga::VRAM_SIZE >> 16) as u16).to_le_bytes());
             if v2 {
                 blk[20..22].copy_from_slice(&0x0107u16.to_le_bytes());
                 blk[22..26].copy_from_slice(&fp(OFF_VENDOR));
@@ -1734,6 +1746,7 @@ fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
             match m.bpp {
                 15 => blk[31..39].copy_from_slice(&[5, 10, 5, 5, 5, 0, 1, 15]),
                 16 => blk[31..39].copy_from_slice(&[5, 11, 6, 5, 5, 0, 0, 0]),
+                32 => blk[31..39].copy_from_slice(&[8, 16, 8, 8, 8, 0, 8, 24]),
                 _ => {}
             }
             if lfb {
