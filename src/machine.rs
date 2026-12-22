@@ -208,6 +208,9 @@ impl Devices {
             self.int_dirty = true;
         }
         if i12 {
+            if crate::dev::kbc::trace_kbc() {
+                eprintln!("irq12 raised: slave imr {:02X} master imr {:02X}", self.pic.s.imr, self.pic.m.imr);
+            }
             self.pic.raise(12);
             self.int_dirty = true;
         }

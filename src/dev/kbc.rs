@@ -165,7 +165,10 @@ impl Kbc {
 
     pub fn read_data(&mut self) -> u8 {
         match self.obf.take() {
-            Some((v, _)) => {
+            Some((v, src)) => {
+                if trace_kbc() && matches!(src, Src::Aux) {
+                    eprintln!("kbc: read aux {:02X}", v);
+                }
                 self.last_data = v;
                 // a short gap before the next byte, as on real hardware
                 self.ready_at = self.now + MS / 2;
@@ -219,6 +222,9 @@ impl Kbc {
         if m.enabled && !m.remote && !m.wrap && now >= m.next_report && (m.dx != 0 || m.dy != 0 || m.buttons != m.sent_buttons) && self.aux_queue.len() < 30 {
             m.next_report = now + 1_000_000_000 / m.rate.max(10) as u64;
             let p = m.packet();
+            if trace_kbc() {
+                eprintln!("kbc: mouse packet {:02X?} cmd byte {:02X} obf {:?}", p, self.cmd_byte, self.obf.map(|o| o.0));
+            }
             self.aux_queue.extend(p);
         }
         self.fill();
@@ -308,6 +314,9 @@ impl Kbc {
 
     /// Host mouse motion in mouse counts (x right, y up) and buttons.
     pub fn mouse_motion(&mut self, dx: i32, dy: i32, buttons: u8) {
+        if trace_kbc() {
+            eprintln!("kbc: motion {dx},{dy} enabled={} remote={} wrap={} rate={}", self.mouse.enabled, self.mouse.remote, self.mouse.wrap, self.mouse.rate);
+        }
         let m = &mut self.mouse;
         m.dx = (m.dx + dx).clamp(-2000, 2000);
         m.dy = (m.dy + dy).clamp(-2000, 2000);
@@ -320,6 +329,9 @@ impl Kbc {
     }
 
     pub fn write_cmd(&mut self, v: u8) {
+        if trace_kbc() {
+            eprintln!("kbc: cmd {:02X} (cmd byte {:02X})", v, self.cmd_byte);
+        }
         self.last_was_cmd = true;
         match v {
             0x20..=0x3F => {
@@ -362,6 +374,9 @@ impl Kbc {
     }
 
     pub fn write_data(&mut self, v: u8) {
+        if trace_kbc() {
+            eprintln!("kbc: data {:02X} after {:02X?}", v, self.pending_cmd);
+        }
         self.last_was_cmd = false;
         if let Some(c) = self.pending_cmd.take() {
             match c {
@@ -541,4 +556,9 @@ impl Kbc {
             _ => self.aux_reply(0xFE),
         }
     }
+}
+
+pub(crate) fn trace_kbc() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("PC5X86_TRACE_KBC").is_some())
 }

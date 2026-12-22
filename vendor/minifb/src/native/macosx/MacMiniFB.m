@@ -486,11 +486,19 @@ static int generic_update(OSXWindow* win) {
     int state = update_events();
 
     if (win->shared_data) {
-        NSPoint p = [win mouseLocationOutsideOfEventStream];
-        NSRect originalFrame = [win frame];
-        NSRect contentRect = [NSWindow contentRectForFrameRect: originalFrame styleMask: NSWindowStyleMaskTitled];
+        // pc5x86 patch: measure against the live content view, so that the
+        // position and size stay right after zoom, full screen or a
+        // programmatic resize (the stock code assumed a titled window and
+        // only refreshed the size at the end of a live resize).
+        NSView* view = [win contentView];
+        NSRect bounds = [view bounds];
+        NSPoint p = [view convertPoint: [win mouseLocationOutsideOfEventStream] fromView: nil];
         win->shared_data->mouse_x = p.x;
-        win->shared_data->mouse_y = contentRect.size.height - p.y;
+        win->shared_data->mouse_y = [view isFlipped] ? p.y : bounds.size.height - p.y;
+        if (bounds.size.width >= 1 && bounds.size.height >= 1) {
+            win->shared_data->width = (unsigned int)bounds.size.width;
+            win->shared_data->height = (unsigned int)bounds.size.height;
+        }
     }
 
     return state;

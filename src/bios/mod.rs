@@ -36,8 +36,8 @@ const OFF_POST: u16 = 0xE05B;
 const OFF_INT08: u16 = 0xFEA5;
 const OFF_INT09: u16 = 0xE987;
 const OFF_INT74: u16 = 0xD100;
-const OFF_INT74_RET_PARAMS: u16 = 0xD10A;
-const OFF_INT74_RET: u16 = 0xD10D;
+const OFF_INT74_RET_PARAMS: u16 = 0xD116;
+const OFF_INT74_RET: u16 = 0xD119;
 const OFF_INT75: u16 = 0xD140;
 const OFF_EOI_M: u16 = 0xD160;
 const OFF_EOI_S: u16 = 0xD170;
@@ -54,6 +54,8 @@ const OFF_HDPT1: u16 = 0xE411;
 const OFF_FONT8_LO: u16 = 0xFA6E;
 const OFF_FONT8_HI: u16 = 0x9000;
 const OFF_ELTORITO_SPEC: u16 = 0xD300;
+/// INT 15h C200h tail: unmask IRQ 12 with real port writes (see mouse.rs)
+pub const OFF_PS2_UNMASK: u16 = 0xD400;
 
 pub const SVC_POST: u8 = 0xF0;
 pub const SVC_APM: u8 = 0xF3;
@@ -289,6 +291,8 @@ impl Bios {
         f[0xFFFE] = 0xFC;
         f[0xFFFF] = 0x00;
         put(f, OFF_IRET, &[0xCF]);
+        // pushf; push ax; in al,A1; and al,EF; out A1,al; in al,21; and al,FB; out 21,al; pop ax; popf; retf 2
+        put(f, OFF_PS2_UNMASK, &[0x9C, 0x50, 0xE4, 0xA1, 0x24, 0xEF, 0xE6, 0xA1, 0xE4, 0x21, 0x24, 0xFB, 0xE6, 0x21, 0x58, 0x9D, 0xCA, 0x02, 0x00]);
         // POST loop
         put(
             f,
@@ -330,10 +334,17 @@ impl Bios {
             OFF_INT74,
             &[
                 0x60, 0x1E, 0x06, // pusha; push ds; push es
-                0xE6, 0xE7, 0xEB, 0x01, 0x74, // svc 74 (may far-call a handler)
+                // read the byte with real port I/O (Windows virtualises 60h/64h)
+                0xE4, 0x64, // in al,64h
+                0x8A, 0xE0, // mov ah,al
+                0x24, 0x21, // and al,21h
+                0x3C, 0x21, // cmp al,21h
+                0x75, 0x02, // jne no_data
+                0xE4, 0x60, // in al,60h
+                0xE6, 0xE7, 0xEB, 0x01, 0x74, // svc 74: AH=status, AL=data (may far-call a handler)
                 0xEB, 0x03, // jmp exit
-                0x83, 0xC4, 0x08, // D10A: add sp,8 (return from the PS/2 callback)
-                0xFA, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, // D10D: cli; EOI slave+master
+                0x83, 0xC4, 0x08, // D116: add sp,8 (return from the PS/2 callback)
+                0xFA, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, // D119: cli; EOI slave+master
                 0x07, 0x1F, 0x61, 0xCF, // pop es; pop ds; popa; iret
             ],
         );

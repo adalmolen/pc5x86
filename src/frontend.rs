@@ -1290,7 +1290,7 @@ pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
         let held_b = (win.get_mouse_down(MouseButton::Left) as u8) | ((win.get_mouse_down(MouseButton::Right) as u8) << 1) | ((win.get_mouse_down(MouseButton::Middle) as u8) << 2);
         let buttons = held_b | presses;
         let down = buttons & 1 != 0;
-        let pos = win.get_mouse_pos(MouseMode::Discard).map(|(x, y)| to_scene(&win, x, y));
+        let pos = win.get_unscaled_mouse_pos(MouseMode::Discard).map(|(x, y)| to_scene(&win, x, y));
         let glass = Rect::new(GX, GY, GW, GH);
         let on_glass = pos.map(|(x, y)| glass.contains(x, y)).unwrap_or(false);
         let hover_ok = !m.ps2_mouse_in_use() && m.bios.mouse.used && m.bios.mouse.enabled && m.bios.mouse.installed;

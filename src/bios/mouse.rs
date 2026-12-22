@@ -459,9 +459,12 @@ fn far_call(c: &mut Cpu, bus: &mut Bus, target: (u16, u16), ret: u16) -> bool {
 /// INT 74h (IRQ 12) service. Collects PS/2 packets for the INT 15h C2h
 /// handler, or calls the INT 33h user handler of the built-in driver.
 pub fn int74(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, _now: u64) {
-    if bus.dev.kbc.has_data() && bus.dev.kbc.obf_is_aux() {
-        let v = bus.dev.kbc.read_data();
-        bus.dev.int_dirty = true;
+    // the ROM handler read status (AH) and, for aux data, the byte (AL)
+    if ah(c) & 0x21 == 0x21 {
+        let v = al(c);
+        if b.trace33 {
+            eprintln!("int74: byte {:02X} n={} enabled={} handler={:X?} pm={} v86={}", v, b.mouse.ps2_n, b.mouse.ps2_enabled, b.mouse.ps2_handler, c.cr0 & 1, c.v86());
+        }
         let m = &mut b.mouse;
         if m.ps2_n == 0 && v & 0x08 == 0 {
             return; // out of sync
@@ -520,6 +523,9 @@ pub fn int15_c2(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
         set_hi(c, EAX, e);
         set_cf(c, true);
     };
+    if b.trace33 {
+        eprintln!("int15 C2: AX={:04X} BX={:04X} ES={:04X}", ax(c), bx(c), c.seg[ES].sel);
+    }
     let kbc = &mut bus.dev.kbc;
     match al(c) {
         0x00 => match bh(c) {
@@ -536,9 +542,18 @@ pub fn int15_c2(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
                 b.mouse.ps2_n = 0;
                 kbc.mouse.enabled = true;
                 kbc.cmd_byte = (kbc.cmd_byte | 0x02) & !0x20;
-                bus.dev.pic.s.imr &= !0x10;
-                bus.dev.pic.m.imr &= !0x04;
                 ok(c);
+                // Unmask IRQ 12 with real OUTs from ROM code, so that an
+                // interrupt virtualiser (Windows VPICD) sees the unmask too.
+                if b.trace33 {
+                    eprintln!("int15 C200 return at {:04X}:{:08X}", c.seg[CS].sel, c.eip);
+                }
+                if c.seg[CS].sel == ROM_SEG && c.eip == stub_off(0x15) as u32 + 6 {
+                    c.eip = OFF_PS2_UNMASK as u32;
+                } else {
+                    bus.dev.pic.s.imr &= !0x10;
+                    bus.dev.pic.m.imr &= !0x04;
+                }
             }
             _ => err(c, 1),
         },
