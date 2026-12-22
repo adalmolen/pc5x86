@@ -297,7 +297,11 @@ impl Ne2000 {
                 self.tx.push(frame);
             }
         }
-        self.tsr = if self.link || self.tcr & 0x06 != 0 { 0x01 } else { 0x01 | 0x04 }; // PTX (and carrier lost)
+        self.tsr = if self.link || self.tcr & 0x06 != 0 {
+            0x01
+        } else {
+            0x01 | 0x04
+        }; // PTX (and carrier lost)
         self.cr &= !CR_TXP;
         self.isr |= ISR_PTX;
         self.update_irq();
@@ -318,7 +322,11 @@ impl Ne2000 {
 
     /// Data port read of `size` bytes (1, 2 or 4) by the CPU.
     pub fn data_read(&mut self, size: u8) -> u32 {
-        let units = if size == 1 || !self.word_mode() { 1 } else { size as u32 / 2 };
+        let units = if size == 1 || !self.word_mode() {
+            1
+        } else {
+            size as u32 / 2
+        };
         let mut v = 0u32;
         for i in 0..units {
             let w = if self.word_mode() {
@@ -353,7 +361,10 @@ impl Ne2000 {
 
     /// Whether a frame of `len` bytes fits in the receive ring now.
     pub fn can_receive(&self, len: usize) -> bool {
-        if self.cr & CR_STP != 0 || self.pstop <= self.pstart || self.tcr & 0x06 != 0 && len == usize::MAX {
+        if self.cr & CR_STP != 0
+            || self.pstop <= self.pstart
+            || self.tcr & 0x06 != 0 && len == usize::MAX
+        {
             return false;
         }
         let ring = (self.pstop - self.pstart) as usize;

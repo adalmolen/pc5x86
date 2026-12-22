@@ -16,13 +16,18 @@ fn main() {
     let mut text = String::new();
     let mut n: u64 = 0;
     let trace = std::env::var_os("T386_TRACE").is_some();
-    let watch: Option<u32> = std::env::var("T386_WATCH").ok().and_then(|v| u32::from_str_radix(&v, 16).ok());
+    let watch: Option<u32> = std::env::var("T386_WATCH")
+        .ok()
+        .and_then(|v| u32::from_str_radix(&v, 16).ok());
     let mut last = [0u8; 8];
     loop {
         if let Some(w) = watch {
             let cur: [u8; 8] = bus.ram[w as usize..w as usize + 8].try_into().unwrap();
             if cur != last {
-                eprintln!("watch {w:X}: {:02X?} at {:04X}:{:08X} (before {:08X})", cur, cpu.seg[CS].sel, cpu.eip, cpu.eip_start);
+                eprintln!(
+                    "watch {w:X}: {:02X?} at {:04X}:{:08X} (before {:08X})",
+                    cur, cpu.seg[CS].sel, cpu.eip, cpu.eip_start
+                );
                 last = cur;
             }
         }
@@ -42,12 +47,26 @@ fn main() {
             }
         }
         if s == Step::Shutdown {
-            println!("gdtr {:08X}/{:X} idtr {:08X}/{:X} tr {:04X} base {:08X}", cpu.gdtr_base, cpu.gdtr_limit, cpu.idtr_base, cpu.idtr_limit, cpu.tr.sel, cpu.tr.base);
-            println!("shutdown (triple fault) at post {post:02X} eip {:08X}", cpu.eip);
+            println!(
+                "gdtr {:08X}/{:X} idtr {:08X}/{:X} tr {:04X} base {:08X}",
+                cpu.gdtr_base,
+                cpu.gdtr_limit,
+                cpu.idtr_base,
+                cpu.idtr_limit,
+                cpu.tr.sel,
+                cpu.tr.base
+            );
+            println!(
+                "shutdown (triple fault) at post {post:02X} eip {:08X}",
+                cpu.eip
+            );
             break;
         }
         if cpu.halted {
-            println!("HLT at {:04X}:{:08X}, post code {post:02X} after {n} instructions", cpu.seg[CS].sel, cpu.eip);
+            println!(
+                "HLT at {:04X}:{:08X}, post code {post:02X} after {n} instructions",
+                cpu.seg[CS].sel, cpu.eip
+            );
             break;
         }
         if n > 200_000_000 {

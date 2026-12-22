@@ -136,7 +136,17 @@ pub struct Drive {
 impl Drive {
     pub fn new_ata(disk: Disk, model: &str) -> Drive {
         let (cyls, heads, spt) = (disk.cyls, disk.heads, disk.spt);
-        let ata = AtaDisk { disk, cyls, heads, spt, cur_heads: heads, cur_spt: spt, multiple: 0, model: model.to_string(), last_lba: 0 };
+        let ata = AtaDisk {
+            disk,
+            cyls,
+            heads,
+            spt,
+            cur_heads: heads,
+            cur_spt: spt,
+            multiple: 0,
+            model: model.to_string(),
+            last_lba: 0,
+        };
         Drive::with(DevKind::Ata(Box::new(ata)))
     }
 
@@ -242,7 +252,11 @@ impl Atapi {
                 return (0, 0);
             }
             let ok = match self.image.as_mut() {
-                Some(img) => img.track_at(self.play_pos).is_some_and(|t| t.kind == TrackKind::Audio) && img.read_raw(self.play_pos, &mut self.frame),
+                Some(img) => {
+                    img.track_at(self.play_pos)
+                        .is_some_and(|t| t.kind == TrackKind::Audio)
+                        && img.read_raw(self.play_pos, &mut self.frame)
+                }
                 None => false,
             };
             if !ok {
@@ -283,7 +297,22 @@ pub struct Channel {
 
 impl Channel {
     pub fn new() -> Channel {
-        Channel { drives: [None, None], sel: 0, feature: 0, count: 1, sector: 1, cyl: 0, head: 0, hob: [0; 4], devctl: 0, irq: false, now: 0, authentic: false, trace: std::env::var_os("PC5X86_TRACE_ATAPI").is_some(), disk_written: false }
+        Channel {
+            drives: [None, None],
+            sel: 0,
+            feature: 0,
+            count: 1,
+            sector: 1,
+            cyl: 0,
+            head: 0,
+            hob: [0; 4],
+            devctl: 0,
+            irq: false,
+            now: 0,
+            authentic: false,
+            trace: std::env::var_os("PC5X86_TRACE_ATAPI").is_some(),
+            disk_written: false,
+        }
     }
 
     pub fn reset(&mut self) {
@@ -414,7 +443,9 @@ impl Channel {
     }
 
     pub fn data_read(&mut self) -> u16 {
-        let Some(d) = self.drives[self.sel].as_mut() else { return 0xFFFF };
+        let Some(d) = self.drives[self.sel].as_mut() else {
+            return 0xFFFF;
+        };
         if d.status & ST_DRQ == 0 || d.pos >= d.end {
             return 0xFFFF;
         }
@@ -431,7 +462,9 @@ impl Channel {
     }
 
     pub fn data_write(&mut self, v: u16) {
-        let Some(d) = self.drives[self.sel].as_mut() else { return };
+        let Some(d) = self.drives[self.sel].as_mut() else {
+            return;
+        };
         if d.status & ST_DRQ == 0 || d.pos >= d.end {
             return;
         }
@@ -447,7 +480,11 @@ impl Channel {
         match &self.drives[self.sel] {
             Some(d) if d.status & ST_DRQ != 0 => {
                 let n = (d.end - d.pos) / 2;
-                if d.phase == Phase::PacketData { n.min(d.drq_left / 2) } else { n }
+                if d.phase == Phase::PacketData {
+                    n.min(d.drq_left / 2)
+                } else {
+                    n
+                }
             }
             _ => 0,
         }
@@ -471,7 +508,9 @@ impl Channel {
     fn set_address(&mut self, lba: u32) {
         let sel = self.sel;
         let lba_mode = self.head & 0x40 != 0;
-        let Some(a) = self.drives[sel].as_mut().and_then(|d| d.ata()) else { return };
+        let Some(a) = self.drives[sel].as_mut().and_then(|d| d.ata()) else {
+            return;
+        };
         if lba_mode {
             self.sector = lba as u8;
             self.cyl = (lba >> 8) as u16;
@@ -520,7 +559,8 @@ impl Channel {
                 d.status = ST_BSY;
                 d.busy_until = now + 20 * US;
             }
-            0x20 | 0x21 | 0x24 | 0xC4 | 0x29 | 0x30 | 0x31 | 0x34 | 0xC5 | 0x39 | 0x40 | 0x41 | 0x42 => {
+            0x20 | 0x21 | 0x24 | 0xC4 | 0x29 | 0x30 | 0x31 | 0x34 | 0xC5 | 0x39 | 0x40 | 0x41
+            | 0x42 => {
                 let ext = matches!(cmd, 0x24 | 0x29 | 0x34 | 0x39 | 0x42);
                 let lba = if ext {
                     (self.hob[1] as u32) << 24 | (self.cyl as u32) << 8 | self.sector as u32
@@ -548,9 +588,17 @@ impl Channel {
                     }
                     let mult = a.multiple.max(1);
                     let dist = (lba as i64 - a.last_lba as i64).unsigned_abs();
-                    delay_auth = if dist < 64 { 200 * US } else { 2 * MS + dist * 18 * MS / total.max(1) as u64 };
+                    delay_auth = if dist < 64 {
+                        200 * US
+                    } else {
+                        2 * MS + dist * 18 * MS / total.max(1) as u64
+                    };
                     a.last_lba = lba + count;
-                    d.block = if matches!(cmd, 0xC4 | 0x29 | 0xC5 | 0x39) { mult } else { 1 };
+                    d.block = if matches!(cmd, 0xC4 | 0x29 | 0xC5 | 0x39) {
+                        mult
+                    } else {
+                        1
+                    };
                     d.lba = lba;
                     d.remaining = count;
                     d.activity = true;
@@ -614,7 +662,17 @@ impl Channel {
                 self.signature(atapi0);
                 self.complete_now();
             }
-            0xEF | 0xE0..=0xE3 | 0xE5 | 0xE6 | 0xE7 | 0xEA | 0x94..=0x99 | 0x08 | 0xDA | 0xDE | 0xDF => {
+            0xEF
+            | 0xE0..=0xE3
+            | 0xE5
+            | 0xE6
+            | 0xE7
+            | 0xEA
+            | 0x94..=0x99
+            | 0x08
+            | 0xDA
+            | 0xDE
+            | 0xDF => {
                 if cmd == 0xE5 || cmd == 0x98 {
                     self.count = 0xFF;
                 }
@@ -622,7 +680,12 @@ impl Channel {
             }
             0xF8 => {
                 // read native max address
-                let n = self.cur().and_then(|d| d.ata()).map(|a| a.disk.sectors()).unwrap_or(1) - 1;
+                let n = self
+                    .cur()
+                    .and_then(|d| d.ata())
+                    .map(|a| a.disk.sectors())
+                    .unwrap_or(1)
+                    - 1;
                 self.head = (self.head & 0xF0) | ((n >> 24) as u8 & 15);
                 self.cyl = (n >> 8) as u16;
                 self.sector = n as u8;
@@ -676,7 +739,11 @@ impl Channel {
         let cap = cur_c * a.cur_heads * a.cur_spt;
         id[57] = cap as u16;
         id[58] = (cap >> 16) as u16;
-        id[59] = if a.multiple > 0 { 0x100 | a.multiple as u16 } else { 0 };
+        id[59] = if a.multiple > 0 {
+            0x100 | a.multiple as u16
+        } else {
+            0
+        };
         id[60] = total as u16;
         id[61] = (total >> 16) as u16;
         id[64] = 0x0003;
@@ -701,7 +768,12 @@ impl Channel {
                 let last = d.lba - 1;
                 if d.remaining > 0 {
                     d.status = ST_BSY;
-                    d.busy_until = now + if auth { 170 * US * d.block as u64 } else { 2 * US };
+                    d.busy_until = now
+                        + if auth {
+                            170 * US * d.block as u64
+                        } else {
+                            2 * US
+                        };
                 } else {
                     d.status = ST_DRDY | ST_DSC;
                     d.phase = Phase::Idle;
@@ -721,7 +793,12 @@ impl Channel {
                     d.status = ST_BSY;
                     d.phase = Phase::PacketBusy;
                     // 4x: 600 KB/s
-                    d.busy_until = now + if auth { 3400 * US * d.block as u64 } else { 5 * US };
+                    d.busy_until = now
+                        + if auth {
+                            3400 * US * d.block as u64
+                        } else {
+                            5 * US
+                        };
                     d.packet[0] = 0xFE; // continue read
                 } else {
                     d.status = ST_DRDY;
@@ -815,7 +892,13 @@ impl Channel {
     }
 
     pub fn next_event(&self) -> u64 {
-        self.drives.iter().flatten().filter(|d| d.status & ST_BSY != 0 && d.phase != Phase::Idle).map(|d| d.busy_until).min().unwrap_or(u64::MAX)
+        self.drives
+            .iter()
+            .flatten()
+            .filter(|d| d.status & ST_BSY != 0 && d.phase != Phase::Idle)
+            .map(|d| d.busy_until)
+            .min()
+            .unwrap_or(u64::MAX)
     }
 
     fn finish_busy(&mut self) {
@@ -826,7 +909,10 @@ impl Channel {
                 let n = d.block.min(d.remaining) as usize;
                 let lba = d.lba;
                 let mut tmp = std::mem::take(&mut d.buf);
-                let ok = d.ata().map(|a| a.disk.read(lba, &mut tmp[..n * 512])).unwrap_or(false);
+                let ok = d
+                    .ata()
+                    .map(|a| a.disk.read(lba, &mut tmp[..n * 512]))
+                    .unwrap_or(false);
                 d.buf = tmp;
                 if !ok {
                     d.status = ST_DRDY | ST_ERR;
@@ -859,7 +945,11 @@ impl Channel {
                 self.raise();
             }
             Phase::PioIn => {
-                d.status = if d.is_atapi() { ST_DRDY | ST_DRQ } else { ST_DRDY | ST_DSC | ST_DRQ };
+                d.status = if d.is_atapi() {
+                    ST_DRDY | ST_DRQ
+                } else {
+                    ST_DRDY | ST_DSC | ST_DRQ
+                };
                 self.raise();
             }
             Phase::Complete => {
@@ -880,7 +970,11 @@ impl Channel {
             0xA0 => {
                 let limit = self.cyl as usize;
                 let d = self.cur().unwrap();
-                d.byte_limit = if limit == 0 || limit == 0xFFFF { 0xFFFE } else { limit & !1 };
+                d.byte_limit = if limit == 0 || limit == 0xFFFF {
+                    0xFFFE
+                } else {
+                    limit & !1
+                };
                 if d.byte_limit == 0 {
                     d.byte_limit = 2;
                 }
@@ -1033,7 +1127,10 @@ impl Channel {
             let a = self.cur().unwrap().atapi().unwrap();
             (a.image.is_some(), a.unit_attention)
         };
-        let needs_media = !matches!(p[0], 0x03 | 0x12 | 0x4A | 0x1B | 0x1E | 0x5A | 0x1A | 0x46 | 0xBD | 0x55 | 0x15);
+        let needs_media = !matches!(
+            p[0],
+            0x03 | 0x12 | 0x4A | 0x1B | 0x1E | 0x5A | 0x1A | 0x46 | 0xBD | 0x55 | 0x15
+        );
         if ua && !matches!(p[0], 0x03 | 0x12 | 0x4A) {
             self.cur().unwrap().atapi().unwrap().unit_attention = false;
             return self.packet_error(6, 0x28, 0);
@@ -1075,7 +1172,11 @@ impl Channel {
             0x1A | 0x5A => {
                 let ten = p[0] == 0x5A;
                 let page = p[2] & 0x3F;
-                let alloc = if ten { be16(&p[7..9]) as usize } else { p[4] as usize };
+                let alloc = if ten {
+                    be16(&p[7..9]) as usize
+                } else {
+                    p[4] as usize
+                };
                 let a = self.cur().unwrap().atapi().unwrap();
                 let mut pages = Vec::new();
                 if page == 0x01 || page == 0x3F {
@@ -1085,16 +1186,60 @@ impl Channel {
                     pages.extend_from_slice(&[0x0D, 0x06, 0x00, 0x02, 0x00, 0x3C, 0x00, 0x4B]);
                 }
                 if page == 0x0E || page == 0x3F {
-                    pages.extend_from_slice(&[0x0E, 0x0E, 0x04, 0, 0, 0, 0, 0x4B, 0x01, a.volume[0], 0x02, a.volume[1], 0, 0, 0, 0]);
+                    pages.extend_from_slice(&[
+                        0x0E,
+                        0x0E,
+                        0x04,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0x4B,
+                        0x01,
+                        a.volume[0],
+                        0x02,
+                        a.volume[1],
+                        0,
+                        0,
+                        0,
+                        0,
+                    ]);
                 }
                 if page == 0x2A || page == 0x3F {
                     // capabilities: reads CD-R/RW media, plays audio, no writing
-                    pages.extend_from_slice(&[0x2A, 0x12, 0x03, 0x00, 0x71, 0x03, 0x29 | if a.locked { 2 } else { 0 }, 0x03, 0x02, 0xC4, 0x01, 0x00, 0x00, 0x40, 0x02, 0xC4, 0, 0, 0, 0]);
+                    pages.extend_from_slice(&[
+                        0x2A,
+                        0x12,
+                        0x03,
+                        0x00,
+                        0x71,
+                        0x03,
+                        0x29 | if a.locked { 2 } else { 0 },
+                        0x03,
+                        0x02,
+                        0xC4,
+                        0x01,
+                        0x00,
+                        0x00,
+                        0x40,
+                        0x02,
+                        0xC4,
+                        0,
+                        0,
+                        0,
+                        0,
+                    ]);
                 }
                 if pages.is_empty() {
                     return self.packet_error(5, 0x24, 0);
                 }
-                let medium = if a.image.is_some() { 0x01 } else if a.tray_open { 0x71 } else { 0x70 };
+                let medium = if a.image.is_some() {
+                    0x01
+                } else if a.tray_open {
+                    0x71
+                } else {
+                    0x70
+                };
                 let mut r = Vec::new();
                 if ten {
                     let len = (pages.len() + 6) as u16;
@@ -1107,7 +1252,11 @@ impl Channel {
                 self.packet_data(&r, alloc);
             }
             0x15 | 0x55 => {
-                let len = if p[0] == 0x55 { be16(&p[7..9]) as usize } else { p[4] as usize };
+                let len = if p[0] == 0x55 {
+                    be16(&p[7..9]) as usize
+                } else {
+                    p[4] as usize
+                };
                 if len == 0 {
                     return self.packet_ok();
                 }
@@ -1145,7 +1294,11 @@ impl Channel {
             }
             0x25 => {
                 let a = self.cur().unwrap().atapi().unwrap();
-                let last = a.image.as_ref().map(|i| i.total.saturating_sub(1)).unwrap_or(0);
+                let last = a
+                    .image
+                    .as_ref()
+                    .map(|i| i.total.saturating_sub(1))
+                    .unwrap_or(0);
                 let mut r = [0u8; 8];
                 r[0..4].copy_from_slice(&last.to_be_bytes());
                 r[4..8].copy_from_slice(&2048u32.to_be_bytes());
@@ -1161,8 +1314,10 @@ impl Channel {
                         (be32(&p[2..6]), cnt, Self::read_cd_size(fl), fl)
                     }
                     _ => {
-                        let s = ((p[3] as u32 * 60 + p[4] as u32) * 75 + p[5] as u32).saturating_sub(150);
-                        let e = ((p[6] as u32 * 60 + p[7] as u32) * 75 + p[8] as u32).saturating_sub(150);
+                        let s = ((p[3] as u32 * 60 + p[4] as u32) * 75 + p[5] as u32)
+                            .saturating_sub(150);
+                        let e = ((p[6] as u32 * 60 + p[7] as u32) * 75 + p[8] as u32)
+                            .saturating_sub(150);
                         let fl = p[9];
                         (s, e.saturating_sub(s), Self::read_cd_size(fl), fl)
                     }
@@ -1183,12 +1338,20 @@ impl Channel {
                 }
                 let dist = (lba as i64 - a.last_lba as i64).unsigned_abs();
                 let total = img.total.max(1) as u64;
-                let mut delay = if dist < 16 { 0 } else { 50 * MS + dist * 200 * MS / total };
+                let mut delay = if dist < 16 {
+                    0
+                } else {
+                    50 * MS + dist * 200 * MS / total
+                };
                 if !a.spinning {
                     delay += 1000 * MS;
                     a.spinning = true;
                 }
-                a.audio_status = if a.audio_status == 0x11 || a.audio_status == 0x12 { 0x13 } else { a.audio_status };
+                a.audio_status = if a.audio_status == 0x11 || a.audio_status == 0x12 {
+                    0x13
+                } else {
+                    a.audio_status
+                };
                 a.last_lba = lba + count;
                 let d = self.cur().unwrap();
                 d.lba = lba;
@@ -1214,13 +1377,34 @@ impl Channel {
                     a.audio_status = 0x15;
                 }
                 if subq && (fmt == 1 || fmt == 0) {
-                    let pos = if r[1] == 0x11 || r[1] == 0x12 { a.play_pos } else { a.last_lba };
+                    let pos = if r[1] == 0x11 || r[1] == 0x12 {
+                        a.play_pos
+                    } else {
+                        a.last_lba
+                    };
                     let img = a.image.as_ref().unwrap();
-                    let (tn, ctrl, start) = img.track_at(pos).map(|t| (t.number, if t.kind == TrackKind::Audio { 0x10 } else { 0x14 }, t.start)).unwrap_or((1, 0x14, 0));
+                    let (tn, ctrl, start) = img
+                        .track_at(pos)
+                        .map(|t| {
+                            (
+                                t.number,
+                                if t.kind == TrackKind::Audio {
+                                    0x10
+                                } else {
+                                    0x14
+                                },
+                                t.start,
+                            )
+                        })
+                        .unwrap_or((1, 0x14, 0));
                     let mut q = vec![0x01, ctrl, tn, 1];
                     let enc = |v: u32, rel: bool| -> [u8; 4] {
                         if msf {
-                            let (m, s, f) = if rel { ((v / 4500) as u8, (v / 75 % 60) as u8, (v % 75) as u8) } else { lba_to_msf(v) };
+                            let (m, s, f) = if rel {
+                                ((v / 4500) as u8, (v / 75 % 60) as u8, (v % 75) as u8)
+                            } else {
+                                lba_to_msf(v)
+                            };
                             [0, m, s, f]
                         } else {
                             v.to_be_bytes()
@@ -1266,7 +1450,16 @@ impl Channel {
                         }
                         for t in &img.tracks {
                             if t.number >= start_track || start_track == 0 {
-                                r.extend_from_slice(&[0, if t.kind == TrackKind::Audio { 0x10 } else { 0x14 }, t.number, 0]);
+                                r.extend_from_slice(&[
+                                    0,
+                                    if t.kind == TrackKind::Audio {
+                                        0x10
+                                    } else {
+                                        0x14
+                                    },
+                                    t.number,
+                                    0,
+                                ]);
                                 r.extend_from_slice(&addr(t.start));
                             }
                         }
@@ -1277,23 +1470,80 @@ impl Channel {
                         r[2] = 1;
                         r[3] = 1;
                         let t = &img.tracks[0];
-                        r.extend_from_slice(&[0, if t.kind == TrackKind::Audio { 0x10 } else { 0x14 }, t.number, 0]);
+                        r.extend_from_slice(&[
+                            0,
+                            if t.kind == TrackKind::Audio {
+                                0x10
+                            } else {
+                                0x14
+                            },
+                            t.number,
+                            0,
+                        ]);
                         r.extend_from_slice(&addr(t.start));
                     }
                     _ => {
                         r[2] = 1;
                         r[3] = 1;
                         let first = &img.tracks[0];
-                        let fctl = if first.kind == TrackKind::Audio { 0x10 } else { 0x14 };
+                        let fctl = if first.kind == TrackKind::Audio {
+                            0x10
+                        } else {
+                            0x14
+                        };
                         let last = img.tracks.last().unwrap();
-                        let lctl = if last.kind == TrackKind::Audio { 0x10 } else { 0x14 };
+                        let lctl = if last.kind == TrackKind::Audio {
+                            0x10
+                        } else {
+                            0x14
+                        };
                         let (lm, ls, lf) = lba_to_msf(img.total);
-                        r.extend_from_slice(&[1, fctl, 0, 0xA0, 0, 0, 0, 0, img.first_track(), 0x00, 0]);
-                        r.extend_from_slice(&[1, lctl, 0, 0xA1, 0, 0, 0, 0, img.last_track(), 0, 0]);
+                        r.extend_from_slice(&[
+                            1,
+                            fctl,
+                            0,
+                            0xA0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            img.first_track(),
+                            0x00,
+                            0,
+                        ]);
+                        r.extend_from_slice(&[
+                            1,
+                            lctl,
+                            0,
+                            0xA1,
+                            0,
+                            0,
+                            0,
+                            0,
+                            img.last_track(),
+                            0,
+                            0,
+                        ]);
                         r.extend_from_slice(&[1, 0x14, 0, 0xA2, 0, 0, 0, 0, lm, ls, lf]);
                         for t in &img.tracks {
                             let (m, s, f) = lba_to_msf(t.start);
-                            r.extend_from_slice(&[1, if t.kind == TrackKind::Audio { 0x10 } else { 0x14 }, 0, t.number, 0, 0, 0, 0, m, s, f]);
+                            r.extend_from_slice(&[
+                                1,
+                                if t.kind == TrackKind::Audio {
+                                    0x10
+                                } else {
+                                    0x14
+                                },
+                                0,
+                                t.number,
+                                0,
+                                0,
+                                0,
+                                0,
+                                m,
+                                s,
+                                f,
+                            ]);
                         }
                     }
                 }
@@ -1319,8 +1569,10 @@ impl Channel {
                         (s, s + be32(&p[6..10]))
                     }
                     _ => {
-                        let s = ((p[3] as u32 * 60 + p[4] as u32) * 75 + p[5] as u32).saturating_sub(150);
-                        let e = ((p[6] as u32 * 60 + p[7] as u32) * 75 + p[8] as u32).saturating_sub(150);
+                        let s = ((p[3] as u32 * 60 + p[4] as u32) * 75 + p[5] as u32)
+                            .saturating_sub(150);
+                        let e = ((p[6] as u32 * 60 + p[7] as u32) * 75 + p[8] as u32)
+                            .saturating_sub(150);
                         (s, e)
                     }
                 };
@@ -1336,7 +1588,13 @@ impl Channel {
                     return self.packet_error(5, 0x21, 0);
                 }
                 if e > s {
-                    if !a.image.as_ref().unwrap().track_at(s).is_some_and(|t| t.kind == TrackKind::Audio) {
+                    if !a
+                        .image
+                        .as_ref()
+                        .unwrap()
+                        .track_at(s)
+                        .is_some_and(|t| t.kind == TrackKind::Audio)
+                    {
                         return self.packet_error(5, 0x64, 0);
                     }
                     a.play_pos = s;
@@ -1407,7 +1665,8 @@ impl Channel {
             0xBD => {
                 let a = self.cur().unwrap().atapi().unwrap();
                 let mut r = [0u8; 8];
-                r[1] = if a.audio_status == 0x11 { 0x20 } else { 0 } | if a.tray_open { 0x10 } else { 0 };
+                r[1] = if a.audio_status == 0x11 { 0x20 } else { 0 }
+                    | if a.tray_open { 0x10 } else { 0 };
                 self.packet_data(&r, be16(&p[8..10]) as usize);
             }
             0x35 | 0x2F | 0x01 => self.packet_ok(),
@@ -1505,7 +1764,10 @@ impl Channel {
     }
 
     pub fn activity(&self) -> bool {
-        self.drives.iter().flatten().any(|d| d.activity || (d.status & ST_BSY != 0 && d.phase != Phase::Idle))
+        self.drives
+            .iter()
+            .flatten()
+            .any(|d| d.activity || (d.status & ST_BSY != 0 && d.phase != Phase::Idle))
     }
 }
 

@@ -180,7 +180,11 @@ impl Vga {
         } else {
             (self.crtc[0x35] & 0x0F) as usize | ((self.crtc[0x51] as usize >> 2) & 3) << 4
         };
-        if self.crtc[0x31] & 1 != 0 || self.crtc[0x6A] != 0 || self.enhanced() { b } else { 0 }
+        if self.crtc[0x31] & 1 != 0 || self.crtc[0x6A] != 0 || self.enhanced() {
+            b
+        } else {
+            0
+        }
     }
 
     /// Linear frame buffer window, if enabled.
@@ -234,7 +238,9 @@ impl Vga {
         if self.mmio() && (0xA_0000..0xB_0000).contains(&a) {
             return self.mmio_read(a);
         }
-        let Some(off) = self.window(a) else { return 0xFF };
+        let Some(off) = self.window(a) else {
+            return 0xFF;
+        };
         if self.enhanced() {
             let i = (off as usize + (self.bank() << 16)) & VRAM_MASK;
             return self.vram[i];
@@ -310,7 +316,11 @@ impl Vga {
             let out = match mode {
                 0 => {
                     let d = v.rotate_right(rot as u32);
-                    let d = if esr & (1 << p) != 0 { if sr & (1 << p) != 0 { 0xFF } else { 0 } } else { d };
+                    let d = if esr & (1 << p) != 0 {
+                        if sr & (1 << p) != 0 { 0xFF } else { 0 }
+                    } else {
+                        d
+                    };
                     let d = alu(func, d, latch);
                     (d & bitmask) | (latch & !bitmask)
                 }
@@ -346,7 +356,11 @@ impl Vga {
         if off >= 0x8000 {
             let port = off as u16 & !1;
             let v = self.engine.read_mmio(port, &mut self.vram, &self.crtc);
-            return if off & 1 != 0 { (v >> 8) as u8 } else { v as u8 };
+            return if off & 1 != 0 {
+                (v >> 8) as u8
+            } else {
+                v as u8
+            };
         }
         // pixel transfer read
         self.engine.pix_read_byte(&mut self.vram, &self.crtc)
@@ -364,7 +378,8 @@ impl Vga {
             }
             return;
         }
-        self.engine.pix_write_bytes(&[v], &mut self.vram, &self.crtc);
+        self.engine
+            .pix_write_bytes(&[v], &mut self.vram, &self.crtc);
     }
 
     // ------------------------------------------------------------ ports
@@ -545,19 +560,28 @@ impl Vga {
 
     fn vtotal_lines(&self) -> u32 {
         let c = &self.crtc;
-        let v = c[6] as u32 | (c[7] as u32 & 1) << 8 | (c[7] as u32 & 0x20) << 4 | (c[0x5E] as u32 & 1) << 10;
+        let v = c[6] as u32
+            | (c[7] as u32 & 1) << 8
+            | (c[7] as u32 & 0x20) << 4
+            | (c[0x5E] as u32 & 1) << 10;
         v + 2
     }
 
     fn vde_lines(&self) -> u32 {
         let c = &self.crtc;
-        let v = c[0x12] as u32 | (c[7] as u32 & 2) << 7 | (c[7] as u32 & 0x40) << 3 | (c[0x5E] as u32 & 2) << 9;
+        let v = c[0x12] as u32
+            | (c[7] as u32 & 2) << 7
+            | (c[7] as u32 & 0x40) << 3
+            | (c[0x5E] as u32 & 2) << 9;
         v + 1
     }
 
     fn vrs_line(&self) -> u32 {
         let c = &self.crtc;
-        c[0x10] as u32 | (c[7] as u32 & 4) << 6 | (c[7] as u32 & 0x80) << 2 | (c[0x5E] as u32 & 0x10) << 6
+        c[0x10] as u32
+            | (c[7] as u32 & 4) << 6
+            | (c[7] as u32 & 0x80) << 2
+            | (c[0x5E] as u32 & 0x10) << 6
     }
 
     fn dot_clock(&self) -> f64 {
@@ -570,7 +594,11 @@ impl Vga {
                 let r = ((self.seq[0x12] >> 5) & 3) as i32;
                 let m = (self.seq[0x13] & 0x7F) as f64 + 2.0;
                 let f = 14_318_180.0 * m / (n * (1 << r) as f64);
-                if (10e6..200e6).contains(&f) { f } else { 40_000_000.0 }
+                if (10e6..200e6).contains(&f) {
+                    f
+                } else {
+                    40_000_000.0
+                }
             }
         }
     }
@@ -661,18 +689,25 @@ impl Vga {
         }
         if port == 0xE2E8 || port == 0xE2EA {
             let b = v.to_le_bytes();
-            self.engine.pix_write_sized(&b[..size as usize], &mut self.vram, &self.crtc);
+            self.engine
+                .pix_write_sized(&b[..size as usize], &mut self.vram, &self.crtc);
             return;
         }
         if size == 1 {
             // byte access to a 16-bit register
             let cur = self.engine.shadow(port & !1);
-            let w = if port & 1 != 0 { (cur & 0x00FF) | (v as u16) << 8 } else { (cur & 0xFF00) | v as u16 };
+            let w = if port & 1 != 0 {
+                (cur & 0x00FF) | (v as u16) << 8
+            } else {
+                (cur & 0xFF00) | v as u16
+            };
             self.engine.write(port & !1, w, &mut self.vram, &self.crtc);
         } else {
-            self.engine.write(port, v as u16, &mut self.vram, &self.crtc);
+            self.engine
+                .write(port, v as u16, &mut self.vram, &self.crtc);
             if size == 4 {
-                self.engine.write(port + 2, (v >> 16) as u16, &mut self.vram, &self.crtc);
+                self.engine
+                    .write(port + 2, (v >> 16) as u16, &mut self.vram, &self.crtc);
             }
         }
     }
@@ -719,7 +754,9 @@ impl Vga {
 
     pub fn render(&mut self, f: &mut Frame) {
         f.standby = self.dpms_standby();
-        f.blank = self.seq[1] & 0x20 != 0 || f.standby || self.attr_idx & 0x20 == 0 && self.graphics() && false;
+        f.blank = self.seq[1] & 0x20 != 0
+            || f.standby
+            || self.attr_idx & 0x20 == 0 && self.graphics() && false;
         f.text = !self.graphics();
         if let Some(bpp) = self.linear_bpp() {
             self.render_linear(f, bpp);
@@ -759,7 +796,8 @@ impl Vga {
         let offset = self.offset() * 2;
         let blink_on = (self.frames / 16) & 1 != 0;
         let cur_on = (self.frames / 8) & 1 != 0;
-        let cur_pos = ((self.crtc[0x0E] as u32) << 8 | self.crtc[0x0F] as u32) + ((self.crtc[0x0B] as u32 >> 5) & 3);
+        let cur_pos = ((self.crtc[0x0E] as u32) << 8 | self.crtc[0x0F] as u32)
+            + ((self.crtc[0x0B] as u32 >> 5) & 3);
         let cur_start = (self.crtc[0x0A] & 0x1F) as u32;
         let cur_end = (self.crtc[0x0B] & 0x1F) as u32;
         let cur_off = self.crtc[0x0A] & 0x20 != 0;
@@ -771,7 +809,8 @@ impl Vga {
         let sr3 = self.seq[3];
         let map_a = (((sr3 >> 5) & 1) | ((sr3 >> 1) & 6)) as usize;
         let map_b = (((sr3 >> 4) & 1) << 2 | (sr3 & 3)) as usize;
-        let map_off = |m: usize| -> usize { (m & 3) * 0x4000 + if m & 4 != 0 { 0x2000 } else { 0 } };
+        let map_off =
+            |m: usize| -> usize { (m & 3) * 0x4000 + if m & 4 != 0 { 0x2000 } else { 0 } };
         let (fa, fb) = (map_off(map_a), map_off(map_b));
         let word_mode = self.crtc[0x17] & 0x40 == 0;
         let dword = self.crtc[0x14] & 0x40 != 0;
@@ -810,7 +849,12 @@ impl Vga {
                 if mono && row_line == ul_line && at & 7 == 1 {
                     bits = 0xFF;
                 }
-                if !cur_off && counter == cur_pos && row_line >= cur_start && row_line <= cur_end && cur_on {
+                if !cur_off
+                    && counter == cur_pos
+                    && row_line >= cur_start
+                    && row_line <= cur_end
+                    && cur_on
+                {
                     bits = 0xFF;
                 }
                 let fgc = self.attr_color(fg);
@@ -835,7 +879,10 @@ impl Vga {
 
     fn line_compare(&self) -> u32 {
         let c = &self.crtc;
-        let v = c[0x18] as u32 | (c[7] as u32 & 0x10) << 4 | (c[9] as u32 & 0x40) << 3 | (c[0x5E] as u32 & 0x40) << 4;
+        let v = c[0x18] as u32
+            | (c[7] as u32 & 0x10) << 4
+            | (c[9] as u32 & 0x40) << 3
+            | (c[0x5E] as u32 & 0x40) << 4;
         let dbl = c[9] & 0x80 != 0;
         if dbl { v / 2 } else { v }
     }
@@ -864,7 +911,11 @@ impl Vga {
         let cr17 = self.crtc[0x17];
         let cga = cr17 & 3 != 3;
         let max_scan = max_scan.max(1);
-        let (height, rep) = if cga { (lines, 1) } else { ((lines / max_scan).max(1), max_scan) };
+        let (height, rep) = if cga {
+            (lines, 1)
+        } else {
+            ((lines / max_scan).max(1), max_scan)
+        };
         let height = height.clamp(1, 1200);
         f.width = width;
         f.height = height;
@@ -893,7 +944,12 @@ impl Vga {
                 let mut ma = if dword {
                     counter << 2
                 } else if word_mode {
-                    (counter << 1) | if cr17 & 0x20 != 0 { (counter >> 15) & 1 } else { (counter >> 13) & 1 }
+                    (counter << 1)
+                        | if cr17 & 0x20 != 0 {
+                            (counter >> 15) & 1
+                        } else {
+                            (counter >> 13) & 1
+                        }
                 } else {
                     counter
                 };
@@ -905,7 +961,12 @@ impl Vga {
                     ma = (ma & !0x4000) | ((scan & 2) << 13);
                 }
                 let base = ((ma as usize) << 2) & VRAM_MASK;
-                let p = [self.vram[base], self.vram[base + 1], self.vram[base + 2], self.vram[base + 3]];
+                let p = [
+                    self.vram[base],
+                    self.vram[base + 1],
+                    self.vram[base + 2],
+                    self.vram[base + 3],
+                ];
                 if mode256 {
                     for &b in &p {
                         if skip > 0 {
@@ -922,7 +983,10 @@ impl Vga {
                         let v = match shift {
                             0 => {
                                 let m = 0x80 >> bit;
-                                ((p[0] & m != 0) as u8) | ((p[1] & m != 0) as u8) << 1 | ((p[2] & m != 0) as u8) << 2 | ((p[3] & m != 0) as u8) << 3
+                                ((p[0] & m != 0) as u8)
+                                    | ((p[1] & m != 0) as u8) << 1
+                                    | ((p[2] & m != 0) as u8) << 2
+                                    | ((p[3] & m != 0) as u8) << 3
                             }
                             1 => {
                                 // CGA 4-colour interleave: pixels 0-3 from plane 0, 4-7 from plane 1
@@ -979,15 +1043,24 @@ impl Vga {
         let start = (self.start_address() as usize) * 4;
         let line_cmp = self.line_compare();
         for y in 0..height as usize {
-            let row = if (y as u32) >= line_cmp { y - line_cmp as usize } else { y };
-            let base = if (y as u32) >= line_cmp { row * pitch } else { start + y * pitch };
+            let row = if (y as u32) >= line_cmp {
+                y - line_cmp as usize
+            } else {
+                y
+            };
+            let base = if (y as u32) >= line_cmp {
+                row * pitch
+            } else {
+                start + y * pitch
+            };
             let o = y * width as usize;
             for x in 0..width as usize {
                 let a = (base + x * bytes) & VRAM_MASK;
                 let px = match bytes {
                     1 => self.pal_rgb[(self.vram[a] & self.dac_mask) as usize],
                     2 => {
-                        let v = u16::from_le_bytes([self.vram[a], self.vram[(a + 1) & VRAM_MASK]]) as u32;
+                        let v = u16::from_le_bytes([self.vram[a], self.vram[(a + 1) & VRAM_MASK]])
+                            as u32;
                         if bpp == 15 {
                             let r = (v >> 10) & 31;
                             let g = (v >> 5) & 31;
@@ -1000,8 +1073,16 @@ impl Vga {
                             (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2)
                         }
                     }
-                    3 => (self.vram[(a + 2) & VRAM_MASK] as u32) << 16 | (self.vram[(a + 1) & VRAM_MASK] as u32) << 8 | self.vram[a] as u32,
-                    _ => (self.vram[(a + 2) & VRAM_MASK] as u32) << 16 | (self.vram[(a + 1) & VRAM_MASK] as u32) << 8 | self.vram[a] as u32,
+                    3 => {
+                        (self.vram[(a + 2) & VRAM_MASK] as u32) << 16
+                            | (self.vram[(a + 1) & VRAM_MASK] as u32) << 8
+                            | self.vram[a] as u32
+                    }
+                    _ => {
+                        (self.vram[(a + 2) & VRAM_MASK] as u32) << 16
+                            | (self.vram[(a + 1) & VRAM_MASK] as u32) << 8
+                            | self.vram[a] as u32
+                    }
                 };
                 f.pixels[o + x] = px;
             }
@@ -1038,8 +1119,14 @@ impl Vga {
             }
             let line = base + row as usize * 16;
             for grp in 0..4usize {
-                let and = u16::from_be_bytes([self.vram[(line + grp * 4) & VRAM_MASK], self.vram[(line + grp * 4 + 1) & VRAM_MASK]]);
-                let xor = u16::from_be_bytes([self.vram[(line + grp * 4 + 2) & VRAM_MASK], self.vram[(line + grp * 4 + 3) & VRAM_MASK]]);
+                let and = u16::from_be_bytes([
+                    self.vram[(line + grp * 4) & VRAM_MASK],
+                    self.vram[(line + grp * 4 + 1) & VRAM_MASK],
+                ]);
+                let xor = u16::from_be_bytes([
+                    self.vram[(line + grp * 4 + 2) & VRAM_MASK],
+                    self.vram[(line + grp * 4 + 3) & VRAM_MASK],
+                ]);
                 for b in 0..16 {
                     let sx = x + (grp * 16 + b) as i32;
                     if sx < 0 || sx >= f.width as i32 {

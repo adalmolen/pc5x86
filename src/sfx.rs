@@ -133,7 +133,9 @@ impl Sfx {
             self.hum_phase = (self.hum_phase + 100.0 * dt).fract();
             let n = self.noise();
             let env = (-t * 3.5).exp();
-            out += ((self.hum_phase * TAU).sin() * 0.25 + n * 0.04) * env * if t < 0.02 { t / 0.02 } else { 1.0 };
+            out += ((self.hum_phase * TAU).sin() * 0.25 + n * 0.04)
+                * env
+                * if t < 0.02 { t / 0.02 } else { 1.0 };
             self.degauss -= dt;
         }
         if !self.power {
@@ -183,7 +185,13 @@ impl Sfx {
         while i < self.clicks.len() {
             if self.clicks[i].0 == 0 {
                 let (_, amp, tone) = self.clicks.remove(i);
-                self.voices.push(Voice { t: 0.0, amp, tone, lp: 0.0, decay: 900.0 });
+                self.voices.push(Voice {
+                    t: 0.0,
+                    amp,
+                    tone,
+                    lp: 0.0,
+                    decay: 900.0,
+                });
             } else {
                 self.clicks[i].0 -= 1;
                 i += 1;

@@ -28,7 +28,10 @@ impl Audio {
         let supported = device.default_output_config().ok()?;
         let format = supported.sample_format();
         let config: cpal::StreamConfig = supported.into();
-        let shared = Arc::new(Mutex::new(Shared { queue: VecDeque::with_capacity(44_100), buffering: true }));
+        let shared = Arc::new(Mutex::new(Shared {
+            queue: VecDeque::with_capacity(44_100),
+            buffering: true,
+        }));
         let stream = match format {
             cpal::SampleFormat::F32 => build::<f32>(&device, &config, shared.clone()),
             cpal::SampleFormat::I16 => build::<i16>(&device, &config, shared.clone()),
@@ -39,12 +42,17 @@ impl Audio {
             _ => None,
         }?;
         stream.play().ok()?;
-        Some(Audio { _stream: stream, shared })
+        Some(Audio {
+            _stream: stream,
+            shared,
+        })
     }
 
     /// Queue interleaved stereo samples (44.1 kHz).
     pub fn push(&self, samples: &[f32]) {
-        let Ok(mut s) = self.shared.lock() else { return };
+        let Ok(mut s) = self.shared.lock() else {
+            return;
+        };
         s.queue.extend(samples.iter().copied());
         // keep the latency bounded: never more than ~150 ms queued
         let max = (SRC_RATE * 0.15) as usize * 2;
@@ -61,7 +69,11 @@ impl Audio {
     }
 }
 
-fn build<T>(device: &cpal::Device, config: &cpal::StreamConfig, shared: Arc<Mutex<Shared>>) -> Option<cpal::Stream>
+fn build<T>(
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    shared: Arc<Mutex<Shared>>,
+) -> Option<cpal::Stream>
 where
     T: SizedSample + FromSample<f32> + Send + 'static,
 {
@@ -77,7 +89,8 @@ where
             config.clone(),
             move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
                 let Ok(mut s) = shared.lock() else {
-                    data.iter_mut().for_each(|x| *x = <T as cpal::Sample>::EQUILIBRIUM);
+                    data.iter_mut()
+                        .for_each(|x| *x = <T as cpal::Sample>::EQUILIBRIUM);
                     return;
                 };
                 if s.buffering && s.queue.len() >= start_level {

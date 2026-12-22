@@ -103,7 +103,12 @@ fn set_rtc(bus: &mut Bus, r: u8, v: u8) {
 // ------------------------------------------------------------ hardware init
 
 fn init_hardware(m: &mut Machine) {
-    let Machine { cpu: c, bus, bios: b, .. } = m;
+    let Machine {
+        cpu: c,
+        bus,
+        bios: b,
+        ..
+    } = m;
     let d = &mut bus.dev;
     // 8042 fully reset: empty buffers, A20 off, aux port off
     d.kbc.reset();
@@ -125,7 +130,16 @@ fn init_hardware(m: &mut Machine) {
     let lfb = d.vga.lfb_base;
     d.vga.set_lfb_base(lfb);
     // PIC: vectors 08h and 70h, cascade on IRQ 2
-    for (p, v) in [(0x20u16, 0x11u8), (0x21, 0x08), (0x21, 0x04), (0x21, 0x01), (0xA0, 0x11), (0xA1, 0x70), (0xA1, 0x02), (0xA1, 0x01)] {
+    for (p, v) in [
+        (0x20u16, 0x11u8),
+        (0x21, 0x08),
+        (0x21, 0x04),
+        (0x21, 0x01),
+        (0xA0, 0x11),
+        (0xA1, 0x70),
+        (0xA1, 0x02),
+        (0xA1, 0x01),
+    ] {
         d.pic.io_write(p, v);
     }
     d.pic.io_write(0x21, 0xB8);
@@ -152,7 +166,8 @@ fn init_hardware(m: &mut Machine) {
     b.mouse.enabled = b.mouse.installed;
     b.quick_boot = flags & 4 != 0;
     if !ok {
-        b.messages.push("CMOS checksum error - Defaults loaded".into());
+        b.messages
+            .push("CMOS checksum error - Defaults loaded".into());
     }
     // host folder drive: visible once C: is partitioned (cold boot)
     if b.post.cold {
@@ -163,7 +178,9 @@ fn init_hardware(m: &mut Machine) {
 }
 
 fn c_partitioned(bus: &mut Bus) -> bool {
-    let Some(a) = bus.dev.ide[0].drives[0].as_mut().and_then(|d| d.ata()) else { return false };
+    let Some(a) = bus.dev.ide[0].drives[0].as_mut().and_then(|d| d.ata()) else {
+        return false;
+    };
     let mut s = [0u8; 512];
     if !a.disk.read(0, &mut s) || s[510] != 0x55 || s[511] != 0xAA {
         return false;
@@ -189,7 +206,15 @@ fn header(b: &mut Bios, c: &Cpu, bus: &mut Bus) {
         text(b, c, bus, i as u32, 60, l, 0x0B);
     }
     text(b, c, bus, 0, 1, "PC-5x86 BIOS v1.07 (C) 1995", HI);
-    text(b, c, bus, 1, 1, "PC-5x86 Project. All rights reserved.", ATTR);
+    text(
+        b,
+        c,
+        bus,
+        1,
+        1,
+        "PC-5x86 Project. All rights reserved.",
+        ATTR,
+    );
     text(b, c, bus, 3, 1, "PC-5x86 486 PCI/ISA System BIOS", ATTR);
     text(b, c, bus, 5, 1, "AMD-X5-133 CPU at 133 MHz", ATTR);
     text(b, c, bus, 24, 0, "Press DEL to enter SETUP", ATTR);
@@ -215,7 +240,11 @@ fn drive_desc(bus: &mut Bus, ch: usize, unit: usize) -> String {
                 let mb = a.disk.size / (1024 * 1024);
                 let (cy, h, s) = disk::bios_geometry(a);
                 let _ = (cy, h, s);
-                if host { format!("Host drive, {mb}MB") } else { format!("LBA, {mb}MB") }
+                if host {
+                    format!("Host drive, {mb}MB")
+                } else {
+                    format!("LBA, {mb}MB")
+                }
             }
         }
     }
@@ -233,26 +262,79 @@ fn summary(b: &mut Bios, c: &Cpu, bus: &mut Bus) {
     let sm = drive_desc(bus, 1, 0);
     let ss = drive_desc(bus, 1, 1);
     let lines = [
-        "╔═════════════════════════════════════════════════════════════════════════════╗".to_string(),
-        "║                   PC-5x86 System Configuration  (C) 1995                    ║".to_string(),
-        "╠══════════════════════════════════════╤══════════════════════════════════════╣".to_string(),
-        format!("║ CPU Type        : {:<19}│ Base Memory      : {:<18}║", "AMD-X5-133", "640K"),
-        format!("║ Co-Processor    : {:<19}│ Extended Memory  : {:<18}║", "Installed", "7168K"),
-        format!("║ CPU Clock       : {:<19}│ Cache Memory     : {:<18}║", "133MHz", "16K WB internal"),
-        "╟──────────────────────────────────────┼──────────────────────────────────────╢".to_string(),
-        format!("║ Diskette A:     : {:<19}│ Display Type     : {:<18}║", fl, "PCI SVGA, 4MB"),
-        format!("║ Pri. Master Disk: {:<19}│ Serial Port(s)   : {:<18}║", pm, "3F8 2F8"),
-        format!("║ Pri. Slave  Disk: {:<19}│ Parallel Port(s) : {:<18}║", ps, "378"),
-        format!("║ Sec. Master Disk: {:<19}│ Sound            : {:<18}║", sm, "SB16 A220 I5 D1"),
-        format!("║ Sec. Slave  Disk: {:<19}│ Network          : {:<18}║", ss, "NE2000 300 I10"),
-        "╚══════════════════════════════════════╧══════════════════════════════════════╝".to_string(),
+        "╔═════════════════════════════════════════════════════════════════════════════╗"
+            .to_string(),
+        "║                   PC-5x86 System Configuration  (C) 1995                    ║"
+            .to_string(),
+        "╠══════════════════════════════════════╤══════════════════════════════════════╣"
+            .to_string(),
+        format!(
+            "║ CPU Type        : {:<19}│ Base Memory      : {:<18}║",
+            "AMD-X5-133", "640K"
+        ),
+        format!(
+            "║ Co-Processor    : {:<19}│ Extended Memory  : {:<18}║",
+            "Installed", "7168K"
+        ),
+        format!(
+            "║ CPU Clock       : {:<19}│ Cache Memory     : {:<18}║",
+            "133MHz", "16K WB internal"
+        ),
+        "╟──────────────────────────────────────┼──────────────────────────────────────╢"
+            .to_string(),
+        format!(
+            "║ Diskette A:     : {:<19}│ Display Type     : {:<18}║",
+            fl, "PCI SVGA, 4MB"
+        ),
+        format!(
+            "║ Pri. Master Disk: {:<19}│ Serial Port(s)   : {:<18}║",
+            pm, "3F8 2F8"
+        ),
+        format!(
+            "║ Pri. Slave  Disk: {:<19}│ Parallel Port(s) : {:<18}║",
+            ps, "378"
+        ),
+        format!(
+            "║ Sec. Master Disk: {:<19}│ Sound            : {:<18}║",
+            sm, "SB16 A220 I5 D1"
+        ),
+        format!(
+            "║ Sec. Slave  Disk: {:<19}│ Network          : {:<18}║",
+            ss, "NE2000 300 I10"
+        ),
+        "╚══════════════════════════════════════╧══════════════════════════════════════╝"
+            .to_string(),
     ];
     for (i, l) in lines.iter().enumerate() {
-        text(b, c, bus, i as u32 + 1, 0, l, if i == 1 { HI } else { ATTR });
+        text(
+            b,
+            c,
+            bus,
+            i as u32 + 1,
+            0,
+            l,
+            if i == 1 { HI } else { ATTR },
+        );
     }
     text(b, c, bus, 15, 0, "PCI device listing.....", ATTR);
-    text(b, c, bus, 16, 0, "Bus No. Device No. Func No. Vendor ID Device ID Device Class            IRQ", ATTR);
-    text(b, c, bus, 17, 0, "-----------------------------------------------------------------------------", ATTR);
+    text(
+        b,
+        c,
+        bus,
+        16,
+        0,
+        "Bus No. Device No. Func No. Vendor ID Device ID Device Class            IRQ",
+        ATTR,
+    );
+    text(
+        b,
+        c,
+        bus,
+        17,
+        0,
+        "-----------------------------------------------------------------------------",
+        ATTR,
+    );
     let devs = bus.dev.pci.devices();
     for (i, (dev, ven, did, class)) in devs.iter().enumerate() {
         let name = match class >> 8 {
@@ -261,7 +343,10 @@ fn summary(b: &mut Bios, c: &Cpu, bus: &mut Bus) {
             0x0200 => "Network Controller",
             _ => "Other Device",
         };
-        let l = format!("   0       {:>2}         0       {ven:04X}      {did:04X}    {name:<24} NA", dev);
+        let l = format!(
+            "   0       {:>2}         0       {ven:04X}      {did:04X}    {name:<24} NA",
+            dev
+        );
         text(b, c, bus, 18 + i as u32, 0, &l, ATTR);
     }
     let row = 18 + devs.len() as u32;
@@ -302,7 +387,13 @@ fn setup_value(bus: &mut Bus, i: usize) -> String {
         0 => {
             let (mo, d, y) = (rtc(bus, 8), rtc(bus, 7), rtc(bus, 9));
             let cent = rtc(bus, 0x32);
-            format!("{:02}/{:02}/{:02}{:02}", unbcd(mo), unbcd(d), unbcd(cent), unbcd(y))
+            format!(
+                "{:02}/{:02}/{:02}{:02}",
+                unbcd(mo),
+                unbcd(d),
+                unbcd(cent),
+                unbcd(y)
+            )
         }
         1 => {
             let (h, mi, s) = (rtc(bus, 4), rtc(bus, 2), rtc(bus, 0));
@@ -326,9 +417,24 @@ fn setup_value(bus: &mut Bus, i: usize) -> String {
             3 => "C: only".into(),
             _ => "A:, C:, CD-ROM".into(),
         },
-        5 => if cm[OPT_FLAGS] & 1 != 0 { "Enabled" } else { "Disabled" }.into(),
-        6 => if cm[OPT_FLAGS] & 2 != 0 { "Enabled" } else { "Disabled" }.into(),
-        7 => if cm[OPT_FLAGS] & 4 != 0 { "Enabled" } else { "Disabled" }.into(),
+        5 => if cm[OPT_FLAGS] & 1 != 0 {
+            "Enabled"
+        } else {
+            "Disabled"
+        }
+        .into(),
+        6 => if cm[OPT_FLAGS] & 2 != 0 {
+            "Enabled"
+        } else {
+            "Disabled"
+        }
+        .into(),
+        7 => if cm[OPT_FLAGS] & 4 != 0 {
+            "Enabled"
+        } else {
+            "Disabled"
+        }
+        .into(),
         _ => String::new(),
     }
 }
@@ -336,8 +442,24 @@ fn setup_value(bus: &mut Bus, i: usize) -> String {
 fn draw_setup(b: &mut Bios, c: &Cpu, bus: &mut Bus) {
     let bg = 0x17;
     video::fill_rect(b, c, bus, 0, 0, 24, 79, bg);
-    text(b, c, bus, 0, 0, &format!("{:^80}", "PC-5x86 BIOS SETUP UTILITY"), 0x1F);
-    text(b, c, bus, 1, 0, &format!("{:^80}", "(C) 1995 PC-5x86 Project"), bg);
+    text(
+        b,
+        c,
+        bus,
+        0,
+        0,
+        &format!("{:^80}", "PC-5x86 BIOS SETUP UTILITY"),
+        0x1F,
+    );
+    text(
+        b,
+        c,
+        bus,
+        1,
+        0,
+        &format!("{:^80}", "(C) 1995 PC-5x86 Project"),
+        bg,
+    );
     text(b, c, bus, 2, 0, &"═".repeat(80), bg);
     for i in 0..ITEMS.len() {
         let row = 4 + i as u32 + if i >= 8 { 1 } else { 0 };
@@ -352,21 +474,45 @@ fn draw_setup(b: &mut Bios, c: &Cpu, bus: &mut Bus) {
             if sel && i <= 1 {
                 // highlight the selected field
                 let start = 40 + b.post.setup.sub as u32 * 3;
-                let len = if i == 0 && b.post.setup.sub == 2 { 4 } else { 2 };
+                let len = if i == 0 && b.post.setup.sub == 2 {
+                    4
+                } else {
+                    2
+                };
                 let f: String = v.chars().skip(b.post.setup.sub * 3).take(len).collect();
                 text(b, c, bus, row, start, &f, 0x70);
             }
         }
     }
     text(b, c, bus, 22, 0, &"═".repeat(80), bg);
-    text(b, c, bus, 23, 1, "↑↓ : Select Item    ◄► : Select Field    PgUp/PgDn/+/- : Modify", bg);
-    text(b, c, bus, 24, 1, "Enter : Run Item    F10 : Save & Exit    Esc : Exit Without Saving", bg);
+    text(
+        b,
+        c,
+        bus,
+        23,
+        1,
+        "↑↓ : Select Item    ◄► : Select Field    PgUp/PgDn/+/- : Modify",
+        bg,
+    );
+    text(
+        b,
+        c,
+        bus,
+        24,
+        1,
+        "Enter : Run Item    F10 : Save & Exit    Esc : Exit Without Saving",
+        bg,
+    );
     video::hide_cursor(bus);
 }
 
 fn change_date_time(bus: &mut Bus, item: usize, sub: usize, delta: i32) {
     if item == 0 {
-        let (mut mo, mut d, mut y) = (unbcd(rtc(bus, 8)) as i32, unbcd(rtc(bus, 7)) as i32, unbcd(rtc(bus, 0x32)) as i32 * 100 + unbcd(rtc(bus, 9)) as i32);
+        let (mut mo, mut d, mut y) = (
+            unbcd(rtc(bus, 8)) as i32,
+            unbcd(rtc(bus, 7)) as i32,
+            unbcd(rtc(bus, 0x32)) as i32 * 100 + unbcd(rtc(bus, 9)) as i32,
+        );
         match sub {
             0 => mo = (mo - 1 + delta).rem_euclid(12) + 1,
             1 => d = (d - 1 + delta).rem_euclid(31) + 1,
@@ -377,7 +523,11 @@ fn change_date_time(bus: &mut Bus, item: usize, sub: usize, delta: i32) {
         set_rtc(bus, 9, bcd((y % 100) as u32));
         set_rtc(bus, 0x32, bcd((y / 100) as u32));
     } else {
-        let (mut h, mut mi, mut s) = (unbcd(rtc(bus, 4)) as i32, unbcd(rtc(bus, 2)) as i32, unbcd(rtc(bus, 0)) as i32);
+        let (mut h, mut mi, mut s) = (
+            unbcd(rtc(bus, 4)) as i32,
+            unbcd(rtc(bus, 2)) as i32,
+            unbcd(rtc(bus, 0)) as i32,
+        );
         match sub {
             0 => h = (h + delta).rem_euclid(24),
             1 => mi = (mi + delta).rem_euclid(60),
@@ -392,7 +542,11 @@ fn change_date_time(bus: &mut Bus, item: usize, sub: usize, delta: i32) {
 /// One step of Setup. Returns true when Setup is finished.
 fn setup_step(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) -> bool {
     if !b.post.setup.shown {
-        b.post.setup = SetupState { sel: 0, sub: 0, shown: true };
+        b.post.setup = SetupState {
+            sel: 0,
+            sub: 0,
+            shown: true,
+        };
         b.post.setup.shown = true;
         // keep the options in a scratch copy: CMOS is written on save only
         b.setup_backup = Some(bus.dev.cmos.ram[0x10..0x40].to_vec());
@@ -481,7 +635,12 @@ pub fn service(m: &mut Machine) {
         // warm boot (Ctrl-Alt-Del, Setup) skips the memory count
         let warm = m.bus.ram[0x472] == 0x34 && m.bus.ram[0x473] == 0x12;
         init_hardware(m);
-        let Machine { cpu: c, bus, bios: b, .. } = m;
+        let Machine {
+            cpu: c,
+            bus,
+            bios: b,
+            ..
+        } = m;
         init_ivt_bda(c, bus);
         if warm {
             set_bda16(c, bus, 0x72, 0x1234);
@@ -507,9 +666,17 @@ pub fn service(m: &mut Machine) {
         }
         return post_wait(b, c, b.post.next_at);
     }
-    let Machine { cpu: c, bus, bios: b, .. } = m;
+    let Machine {
+        cpu: c,
+        bus,
+        bios: b,
+        ..
+    } = m;
     // DEL during POST requests Setup
-    if matches!(b.post.stage, Stage::MemCount | Stage::Detect | Stage::Summary) {
+    if matches!(
+        b.post.stage,
+        Stage::MemCount | Stage::Detect | Stage::Summary
+    ) {
         while let Some(k) = take_key(c, bus) {
             if k >> 8 == 0x53 {
                 b.post.setup_requested = true;
@@ -542,7 +709,12 @@ pub fn service(m: &mut Machine) {
             }
             summary(b, c, bus);
             b.post.stage = Stage::Summary;
-            b.post.next_at = now + if b.quick_boot { 400_000_000 } else { 1_200_000_000 };
+            b.post.next_at = now
+                + if b.quick_boot {
+                    400_000_000
+                } else {
+                    1_200_000_000
+                };
             post_wait(b, c, b.post.next_at)
         }
         Stage::Summary => {
@@ -578,7 +750,13 @@ pub fn service(m: &mut Machine) {
 pub fn no_boot_device(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
     if !b.post.no_boot_wait {
         b.post.no_boot_wait = true;
-        video::print(b, c, bus, "\r\nNo boot device available.\r\nInsert a system diskette and press any key\r\n", ATTR);
+        video::print(
+            b,
+            c,
+            bus,
+            "\r\nNo boot device available.\r\nInsert a system diskette and press any key\r\n",
+            ATTR,
+        );
         let start = bda16(c, bus, 0x80);
         set_bda16(c, bus, 0x1A, start);
         set_bda16(c, bus, 0x1C, start);
@@ -597,7 +775,13 @@ pub fn no_boot_device(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
 pub fn int18(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, _now: u64) {
     if !b.post.no_boot_wait {
         b.post.no_boot_wait = true;
-        video::print(b, c, bus, "\r\nNo boot device available.\r\nInsert a system diskette and press any key\r\n", ATTR);
+        video::print(
+            b,
+            c,
+            bus,
+            "\r\nNo boot device available.\r\nInsert a system diskette and press any key\r\n",
+            ATTR,
+        );
         let start = bda16(c, bus, 0x80);
         set_bda16(c, bus, 0x1A, start);
         set_bda16(c, bus, 0x1C, start);

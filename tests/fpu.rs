@@ -23,7 +23,10 @@ fn ulps(a: [u8; 10], b: [u8; 10]) -> u128 {
     let key = |v: [u8; 10]| -> (bool, i128) {
         let man = u64::from_le_bytes(v[..8].try_into().unwrap()) as i128;
         let se = u16::from_le_bytes([v[8], v[9]]);
-        (se & 0x8000 != 0, ((se & 0x7FFF) as i128) << 63 | (man & 0x7FFF_FFFF_FFFF_FFFF))
+        (
+            se & 0x8000 != 0,
+            ((se & 0x7FFF) as i128) << 63 | (man & 0x7FFF_FFFF_FFFF_FFFF),
+        )
     };
     let (sa, ka) = key(a);
     let (sb, kb) = key(b);
@@ -53,6 +56,9 @@ fn run(op: &str, x: [u8; 10], y: Option<[u8; 10]>) -> [u8; 10] {
         "f2xm1" => [0xD9, 0xF0],
         "fyl2x" => [0xD9, 0xF1],
         "fyl2xp1" => [0xD9, 0xF9],
+        "fscale" => [0xD9, 0xFD],
+        "fprem" => [0xD9, 0xF8],
+        "fadd" => [0xD8, 0xC1],
         _ => panic!("unknown op {op}"),
     });
     if op == "fptan" {
@@ -73,7 +79,11 @@ fn run(op: &str, x: [u8; 10], y: Option<[u8; 10]>) -> [u8; 10] {
 
 #[test]
 fn transcendental_vectors() {
-    let data = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/trans_vectors.txt")).unwrap();
+    let data = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/trans_vectors.txt"
+    ))
+    .unwrap();
     let (mut n, mut exact, mut bad) = (0, 0, 0);
     for line in data.lines() {
         let f: Vec<&str> = line.split_whitespace().collect();
@@ -94,4 +104,32 @@ fn transcendental_vectors() {
     }
     eprintln!("{n} vectors: {exact} exact, {bad} off by more than 1 ulp");
     assert_eq!(bad, 0);
+}
+
+fn ext(v: f64) -> [u8; 10] {
+    let mut fl = 0;
+    let f = pc5x86::cpu::f80::F80::from_f64_bits(v.to_bits(), &mut fl);
+    let mut b = [0u8; 10];
+    b[..8].copy_from_slice(&f.man.to_le_bytes());
+    let se = f.exp | if f.sign { 0x8000 } else { 0 };
+    b[8..].copy_from_slice(&se.to_le_bytes());
+    b
+}
+
+/// Results that copy or rescale an operand (adding zero, FSCALE, FPREM)
+/// must keep the right exponent.
+#[test]
+fn exponent_preserving_ops() {
+    for (op, x, y, want) in [
+        ("fadd", 3170.0, 0.0, 3170.0),
+        ("fadd", 0.0, -2.5, -2.5),
+        ("fadd", 327680.0, 0.0, 327680.0),
+        ("fscale", 1.5, 3.0, 12.0),
+        ("fscale", 3.0, -2.0, 0.75),
+        ("fprem", 7.0, 3.0, 1.0),
+        ("fprem", 10.5, 4.0, 2.5),
+        ("fprem", -100.0, 7.0, -2.0),
+    ] {
+        assert_eq!(run(op, ext(x), Some(ext(y))), ext(want), "{op} {x} {y}");
+    }
 }

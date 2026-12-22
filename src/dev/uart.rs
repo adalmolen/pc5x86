@@ -20,7 +20,20 @@ pub struct Uart {
 
 impl Uart {
     pub fn new(base: u16, irq: u8) -> Uart {
-        Uart { base, irq, dll: 0x0C, dlm: 0, ier: 0, lcr: 0, mcr: 0, scr: 0, fcr: 0, rx: VecDeque::new(), thre_pending: false, irq_line: false }
+        Uart {
+            base,
+            irq,
+            dll: 0x0C,
+            dlm: 0,
+            ier: 0,
+            lcr: 0,
+            mcr: 0,
+            scr: 0,
+            fcr: 0,
+            rx: VecDeque::new(),
+            thre_pending: false,
+            irq_line: false,
+        }
     }
 
     pub fn reset(&mut self) {
@@ -40,7 +53,8 @@ impl Uart {
     }
 
     fn update_irq(&mut self) {
-        let want = (self.ier & 1 != 0 && !self.rx.is_empty()) || (self.ier & 2 != 0 && self.thre_pending);
+        let want =
+            (self.ier & 1 != 0 && !self.rx.is_empty()) || (self.ier & 2 != 0 && self.thre_pending);
         // OUT2 gates the interrupt line on PC serial cards
         self.irq_line = want && self.mcr & 0x08 != 0;
     }

@@ -58,16 +58,36 @@ pub struct Unp {
 }
 
 impl F80 {
-    pub const ZERO: F80 = F80 { sign: false, exp: 0, man: 0 };
-    pub const ONE: F80 = F80 { sign: false, exp: 0x3FFF, man: 0x8000_0000_0000_0000 };
-    pub const INDEFINITE: F80 = F80 { sign: true, exp: 0x7FFF, man: 0xC000_0000_0000_0000 };
-    pub const INF: F80 = F80 { sign: false, exp: 0x7FFF, man: 0x8000_0000_0000_0000 };
+    pub const ZERO: F80 = F80 {
+        sign: false,
+        exp: 0,
+        man: 0,
+    };
+    pub const ONE: F80 = F80 {
+        sign: false,
+        exp: 0x3FFF,
+        man: 0x8000_0000_0000_0000,
+    };
+    pub const INDEFINITE: F80 = F80 {
+        sign: true,
+        exp: 0x7FFF,
+        man: 0xC000_0000_0000_0000,
+    };
+    pub const INF: F80 = F80 {
+        sign: false,
+        exp: 0x7FFF,
+        man: 0x8000_0000_0000_0000,
+    };
 
     pub fn from_bytes(b: &[u8]) -> F80 {
         let mut m = [0u8; 8];
         m.copy_from_slice(&b[0..8]);
         let se = u16::from_le_bytes([b[8], b[9]]);
-        F80 { sign: se & 0x8000 != 0, exp: se & 0x7FFF, man: u64::from_le_bytes(m) }
+        F80 {
+            sign: se & 0x8000 != 0,
+            exp: se & 0x7FFF,
+            man: u64::from_le_bytes(m),
+        }
     }
     pub fn to_bytes(self) -> [u8; 10] {
         let mut b = [0u8; 10];
@@ -114,19 +134,32 @@ impl F80 {
         self.exp == 0 && self.man == 0
     }
     pub fn neg(self) -> F80 {
-        F80 { sign: !self.sign, ..self }
+        F80 {
+            sign: !self.sign,
+            ..self
+        }
     }
     pub fn abs(self) -> F80 {
-        F80 { sign: false, ..self }
+        F80 {
+            sign: false,
+            ..self
+        }
     }
     pub fn zero(sign: bool) -> F80 {
-        F80 { sign, exp: 0, man: 0 }
+        F80 {
+            sign,
+            exp: 0,
+            man: 0,
+        }
     }
     pub fn inf(sign: bool) -> F80 {
         F80 { sign, ..F80::INF }
     }
     pub fn quiet(self) -> F80 {
-        F80 { man: self.man | 0x4000_0000_0000_0000, ..self }
+        F80 {
+            man: self.man | 0x4000_0000_0000_0000,
+            ..self
+        }
     }
 
     /// Unpack a finite non-zero value (normal or denormal).
@@ -134,9 +167,17 @@ impl F80 {
         if self.exp == 0 {
             // denormal (or pseudo-denormal): value = man * 2^(1-BIAS-63)
             let lz = self.man.leading_zeros() as i32;
-            Unp { sign: self.sign, exp: 1 - BIAS - lz, man: self.man << lz }
+            Unp {
+                sign: self.sign,
+                exp: 1 - BIAS - lz,
+                man: self.man << lz,
+            }
         } else {
-            Unp { sign: self.sign, exp: self.exp as i32 - BIAS, man: self.man }
+            Unp {
+                sign: self.sign,
+                exp: self.exp as i32 - BIAS,
+                man: self.man,
+            }
         }
     }
 
@@ -148,7 +189,11 @@ impl F80 {
         let sign = v < 0;
         let m = v.unsigned_abs();
         let lz = m.leading_zeros();
-        F80 { sign, exp: (BIAS + 63 - lz as i32) as u16, man: m << lz }
+        F80 {
+            sign,
+            exp: (BIAS + 63 - lz as i32) as u16,
+            man: m << lz,
+        }
     }
 
     pub fn from_f64_bits(b: u64, flags: &mut u16) -> F80 {
@@ -162,7 +207,11 @@ impl F80 {
             if f & (1 << 51) == 0 {
                 *flags |= IE;
             }
-            return F80 { sign, exp: 0x7FFF, man: 0xC000_0000_0000_0000 | (f << 11) };
+            return F80 {
+                sign,
+                exp: 0x7FFF,
+                man: 0xC000_0000_0000_0000 | (f << 11),
+            };
         }
         if e == 0 {
             if f == 0 {
@@ -172,9 +221,17 @@ impl F80 {
             let lz = f.leading_zeros() as i32; // >= 12
             let man = f << lz;
             let exp = -1022 - (lz - 11) + BIAS;
-            return F80 { sign, exp: exp as u16, man };
+            return F80 {
+                sign,
+                exp: exp as u16,
+                man,
+            };
         }
-        F80 { sign, exp: (e - 1023 + BIAS) as u16, man: (1 << 63) | (f << 11) }
+        F80 {
+            sign,
+            exp: (e - 1023 + BIAS) as u16,
+            man: (1 << 63) | (f << 11),
+        }
     }
 
     pub fn from_f32_bits(b: u32, flags: &mut u16) -> F80 {
@@ -188,7 +245,11 @@ impl F80 {
             if f & (1 << 22) == 0 {
                 *flags |= IE;
             }
-            return F80 { sign, exp: 0x7FFF, man: 0xC000_0000_0000_0000 | (f << 40) };
+            return F80 {
+                sign,
+                exp: 0x7FFF,
+                man: 0xC000_0000_0000_0000 | (f << 40),
+            };
         }
         if e == 0 {
             if f == 0 {
@@ -198,9 +259,17 @@ impl F80 {
             let lz = f.leading_zeros() as i32; // >= 41
             let man = f << lz;
             let exp = -126 - (lz - 40) + BIAS;
-            return F80 { sign, exp: exp as u16, man };
+            return F80 {
+                sign,
+                exp: exp as u16,
+                man,
+            };
         }
-        F80 { sign, exp: (e - 127 + BIAS) as u16, man: (1 << 63) | (f << 40) }
+        F80 {
+            sign,
+            exp: (e - 127 + BIAS) as u16,
+            man: (1 << 63) | (f << 40),
+        }
     }
 
     /// Approximate value as f64 (diagnostics only).
@@ -233,14 +302,35 @@ impl F80 {
 /// Round a value sig * 2^(exp - 127) (sig != 0, any normalisation) with
 /// `sticky` lower bits to an F80 using the given environment.
 pub fn round_pack(sign: bool, exp: i32, sig: u128, sticky: bool, env: Env, flags: &mut u16) -> F80 {
-    round_to(sign, exp, sig, sticky, env.rc, env.prec, -BIAS + 1, BIAS, flags).0
+    round_to(
+        sign,
+        exp,
+        sig,
+        sticky,
+        env.rc,
+        env.prec,
+        -BIAS + 1,
+        BIAS,
+        flags,
+    )
+    .0
 }
 
 /// General rounding to a format with `prec` significand bits and normal
 /// exponent range [emin, emax] (unbiased). Returns the F80 encoding of the
 /// rounded value (with the extended exponent) and whether it is tiny.
 #[allow(clippy::too_many_arguments)]
-pub fn round_to(sign: bool, exp: i32, sig: u128, sticky: bool, rc: u8, prec: u32, emin: i32, emax: i32, flags: &mut u16) -> (F80, bool) {
+pub fn round_to(
+    sign: bool,
+    exp: i32,
+    sig: u128,
+    sticky: bool,
+    rc: u8,
+    prec: u32,
+    emin: i32,
+    emax: i32,
+    flags: &mut u16,
+) -> (F80, bool) {
     if sig == 0 {
         if sticky {
             // only sticky bits: tiny non-zero value
@@ -337,7 +427,11 @@ pub fn round_to(sign: bool, exp: i32, sig: u128, sticky: bool, rc: u8, prec: u32
             return (F80::inf(sign), false);
         }
         // largest finite value of the target format
-        let m = if prec >= 64 { u64::MAX } else { !((1u64 << (64 - prec)) - 1) };
+        let m = if prec >= 64 {
+            u64::MAX
+        } else {
+            !((1u64 << (64 - prec)) - 1)
+        };
         return (from_unbiased(sign, emax, m), false);
     }
     (from_unbiased(sign, exp, man), false)
@@ -351,20 +445,32 @@ fn from_unbiased(sign: bool, exp: i32, man: u64) -> F80 {
         if e >= 0x7FFF {
             return F80::inf(sign);
         }
-        F80 { sign, exp: e as u16, man }
+        F80 {
+            sign,
+            exp: e as u16,
+            man,
+        }
     } else {
         let sh = 1 - e;
         if sh >= 64 {
             return F80::zero(sign);
         }
-        F80 { sign, exp: 0, man: man >> sh }
+        F80 {
+            sign,
+            exp: 0,
+            man: man >> sh,
+        }
     }
 }
 
 pub fn add(a: F80, b: F80, env: Env, flags: &mut u16) -> F80 {
     // operands must be finite non-special here (handled by caller) except zeros
     if a.is_zero() && b.is_zero() {
-        let s = if a.sign == b.sign { a.sign } else { env.rc == 1 };
+        let s = if a.sign == b.sign {
+            a.sign
+        } else {
+            env.rc == 1
+        };
         return F80::zero(s);
     }
     if a.is_zero() {
@@ -375,7 +481,11 @@ pub fn add(a: F80, b: F80, env: Env, flags: &mut u16) -> F80 {
     }
     let x = a.unpack();
     let y = b.unpack();
-    let (x, y) = if x.exp > y.exp || (x.exp == y.exp && x.man >= y.man) { (x, y) } else { (y, x) };
+    let (x, y) = if x.exp > y.exp || (x.exp == y.exp && x.man >= y.man) {
+        (x, y)
+    } else {
+        (y, x)
+    };
     // 128-bit significands with the value in the top 64 bits
     let xs = (x.man as u128) << 62;
     let d = (x.exp - y.exp) as u32;
@@ -409,7 +519,7 @@ pub fn renorm(a: F80, env: Env, flags: &mut u16) -> F80 {
         return a;
     }
     let u = a.unpack();
-    round_pack(u.sign, u.exp + 64, (u.man as u128) << 64, false, env, flags)
+    round_pack(u.sign, u.exp, (u.man as u128) << 64, false, env, flags)
 }
 
 pub fn mul(a: F80, b: F80, env: Env, flags: &mut u16) -> F80 {
@@ -472,7 +582,11 @@ pub fn sqrt(a: F80, env: Env, flags: &mut u16) -> F80 {
     }
     let x = a.unpack();
     // a = man * 2^(E-63) = n * 2^k with k even
-    let (n, k) = if x.exp & 1 != 0 { ((x.man as u128) << 64, x.exp - 127) } else { ((x.man as u128) << 63, x.exp - 126) };
+    let (n, k) = if x.exp & 1 != 0 {
+        ((x.man as u128) << 64, x.exp - 127)
+    } else {
+        ((x.man as u128) << 63, x.exp - 126)
+    };
     let r = isqrt128(n);
     let rem = n - r * r;
     let guard = rem > r;
@@ -575,7 +689,11 @@ pub fn to_int128(a: F80, rc: u8, flags: &mut u16) -> i128 {
 
 /// Convert to f64/f32 bit patterns with rounding.
 pub fn to_float_bits(a: F80, rc: u8, double: bool, flags: &mut u16) -> u64 {
-    let (prec, emin, emax, ebias, fbits) = if double { (53u32, -1022, 1023, 1023i32, 52u32) } else { (24, -126, 127, 127, 23) };
+    let (prec, emin, emax, ebias, fbits) = if double {
+        (53u32, -1022, 1023, 1023i32, 52u32)
+    } else {
+        (24, -126, 127, 127, 23)
+    };
     let signbit = if double { 1u64 << 63 } else { 1u64 << 31 };
     let s = if a.sign { signbit } else { 0 };
     let expmask: u64 = if double { 0x7FF } else { 0xFF };
@@ -599,7 +717,17 @@ pub fn to_float_bits(a: F80, rc: u8, double: bool, flags: &mut u16) -> u64 {
         *flags |= DE;
     }
     let u = a.unpack();
-    let (r, _tiny) = round_to(u.sign, u.exp + 64, (u.man as u128) << 64, false, rc, prec, emin, emax, flags);
+    let (r, _tiny) = round_to(
+        u.sign,
+        u.exp,
+        (u.man as u128) << 64,
+        false,
+        rc,
+        prec,
+        emin,
+        emax,
+        flags,
+    );
     match r.class() {
         Class::Zero => s,
         Class::Inf => s | (expmask << fbits),
@@ -644,28 +772,48 @@ fn mul_hi(a: u128, b: u128) -> (u128, u128) {
 }
 
 impl Big {
-    pub const ZERO: Big = Big { sign: false, e: 0, m: 0 };
+    pub const ZERO: Big = Big {
+        sign: false,
+        e: 0,
+        m: 0,
+    };
 
     pub fn from_f80(a: F80) -> Big {
         if a.is_zero() {
-            return Big { sign: a.sign, e: 0, m: 0 };
+            return Big {
+                sign: a.sign,
+                e: 0,
+                m: 0,
+            };
         }
         let u = a.unpack();
-        Big { sign: u.sign, e: u.exp, m: (u.man as u128) << 64 }
+        Big {
+            sign: u.sign,
+            e: u.exp,
+            m: (u.man as u128) << 64,
+        }
     }
     pub fn from_u64(v: u64) -> Big {
         if v == 0 {
             return Big::ZERO;
         }
         let lz = v.leading_zeros();
-        Big { sign: false, e: 63 - lz as i32, m: ((v << lz) as u128) << 64 }
+        Big {
+            sign: false,
+            e: 63 - lz as i32,
+            m: ((v << lz) as u128) << 64,
+        }
     }
     pub fn from_raw(m: u128, e: i32) -> Big {
         Big { sign: false, e, m }.norm()
     }
     fn norm(mut self) -> Big {
         if self.m == 0 {
-            return Big { sign: self.sign, e: 0, m: 0 };
+            return Big {
+                sign: self.sign,
+                e: 0,
+                m: 0,
+            };
         }
         let lz = self.m.leading_zeros();
         self.m <<= lz;
@@ -676,7 +824,10 @@ impl Big {
         self.m == 0
     }
     pub fn neg(self) -> Big {
-        Big { sign: !self.sign, ..self }
+        Big {
+            sign: !self.sign,
+            ..self
+        }
     }
     pub fn mul(self, o: Big) -> Big {
         if self.m == 0 || o.m == 0 {
@@ -684,7 +835,12 @@ impl Big {
         }
         let (hi, _) = mul_hi(self.m, o.m);
         // value = hi * 2^(e1 + e2 - 127 - 127 + 128) ; hi has 127 or 128 bits
-        Big { sign: self.sign != o.sign, e: self.e + o.e + 1, m: hi }.norm()
+        Big {
+            sign: self.sign != o.sign,
+            e: self.e + o.e + 1,
+            m: hi,
+        }
+        .norm()
     }
     pub fn add(self, o: Big) -> Big {
         if self.m == 0 {
@@ -693,15 +849,29 @@ impl Big {
         if o.m == 0 {
             return self;
         }
-        let (a, b) = if (self.e, self.m) >= (o.e, o.m) { (self, o) } else { (o, self) };
+        let (a, b) = if (self.e, self.m) >= (o.e, o.m) {
+            (self, o)
+        } else {
+            (o, self)
+        };
         let d = (a.e - b.e) as u32;
         let bm = if d >= 128 { 0 } else { b.m >> d };
         if a.sign == b.sign {
             let (s, c) = (a.m >> 1).overflowing_add(bm >> 1);
             let _ = c;
-            Big { sign: a.sign, e: a.e + 1, m: s }.norm()
+            Big {
+                sign: a.sign,
+                e: a.e + 1,
+                m: s,
+            }
+            .norm()
         } else {
-            Big { sign: a.sign, e: a.e, m: a.m - bm }.norm()
+            Big {
+                sign: a.sign,
+                e: a.e,
+                m: a.m - bm,
+            }
+            .norm()
         }
     }
     pub fn sub(self, o: Big) -> Big {
@@ -737,7 +907,12 @@ impl Big {
                 q |= 1;
             }
         }
-        Big { sign: self.sign != o.sign, e, m: q }.norm()
+        Big {
+            sign: self.sign != o.sign,
+            e,
+            m: q,
+        }
+        .norm()
     }
     pub fn to_f80(self, env: Env, flags: &mut u16) -> F80 {
         if self.m == 0 {
@@ -750,7 +925,10 @@ impl Big {
         if self.m == 0 {
             return self;
         }
-        Big { e: self.e + k, ..self }
+        Big {
+            e: self.e + k,
+            ..self
+        }
     }
     pub fn cmp_abs(&self, o: &Big) -> std::cmp::Ordering {
         if self.m == 0 || o.m == 0 {

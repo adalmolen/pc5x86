@@ -20,7 +20,10 @@ const CHUNK: usize = 65536;
 
 impl Sparse {
     pub fn new(len: u64) -> Sparse {
-        Sparse { chunks: (0..len.div_ceil(CHUNK as u64)).map(|_| None).collect(), len }
+        Sparse {
+            chunks: (0..len.div_ceil(CHUNK as u64)).map(|_| None).collect(),
+            len,
+        }
     }
     pub fn read(&self, off: u64, buf: &mut [u8]) {
         let mut done = 0;
@@ -92,7 +95,11 @@ pub fn floppy_geometry(size: u64) -> Option<(u32, u32, u32)> {
 }
 
 impl Disk {
-    pub fn open(path: &Path, kind: DiskKind, geometry: Option<(u32, u32, u32)>) -> std::io::Result<Disk> {
+    pub fn open(
+        path: &Path,
+        kind: DiskKind,
+        geometry: Option<(u32, u32, u32)>,
+    ) -> std::io::Result<Disk> {
         let (file, readonly) = match OpenOptions::new().read(true).write(true).open(path) {
             Ok(f) => (f, false),
             Err(_) => (File::open(path)?, true),
@@ -108,11 +115,27 @@ impl Disk {
                 DiskKind::Hard => {
                     let spt = 63;
                     let heads = 16;
-                    ((size / 512 / (spt * heads)).min(16383) as u32, heads as u32, spt as u32)
+                    (
+                        (size / 512 / (spt * heads)).min(16383) as u32,
+                        heads as u32,
+                        spt as u32,
+                    )
                 }
             },
         };
-        Ok(Disk { path: Some(path.to_path_buf()), file: Some(file), mem: None, cyls, heads, spt, size, readonly, kind, written: Vec::new(), track_writes: false })
+        Ok(Disk {
+            path: Some(path.to_path_buf()),
+            file: Some(file),
+            mem: None,
+            cyls,
+            heads,
+            spt,
+            size,
+            readonly,
+            kind,
+            written: Vec::new(),
+            track_writes: false,
+        })
     }
 
     fn bpb_geometry(mut f: &File) -> Option<(u32, u32, u32)> {
@@ -130,7 +153,19 @@ impl Disk {
 
     pub fn from_memory(data: Sparse, cyls: u32, heads: u32, spt: u32, kind: DiskKind) -> Disk {
         let size = data.len;
-        Disk { path: None, file: None, mem: Some(data), cyls, heads, spt, size, readonly: false, kind, written: Vec::new(), track_writes: false }
+        Disk {
+            path: None,
+            file: None,
+            mem: Some(data),
+            cyls,
+            heads,
+            spt,
+            size,
+            readonly: false,
+            kind,
+            written: Vec::new(),
+            track_writes: false,
+        }
     }
 
     /// Create a blank (zero filled) image file of the given size.
@@ -152,7 +187,11 @@ impl Disk {
             return None;
         }
         let lba = (c * self.heads + h) * self.spt + (s - 1);
-        if lba >= self.sectors() { None } else { Some(lba) }
+        if lba >= self.sectors() {
+            None
+        } else {
+            Some(lba)
+        }
     }
 
     pub fn read(&mut self, lba: u32, buf: &mut [u8]) -> bool {
@@ -164,7 +203,9 @@ impl Disk {
             m.read(off, buf);
             return true;
         }
-        let Some(f) = self.file.as_mut() else { return false };
+        let Some(f) = self.file.as_mut() else {
+            return false;
+        };
         f.seek(SeekFrom::Start(off)).is_ok() && f.read_exact(buf).is_ok()
     }
 
@@ -185,7 +226,9 @@ impl Disk {
             m.write(off, buf);
             return true;
         }
-        let Some(f) = self.file.as_mut() else { return false };
+        let Some(f) = self.file.as_mut() else {
+            return false;
+        };
         f.seek(SeekFrom::Start(off)).is_ok() && f.write_all(buf).is_ok()
     }
 
@@ -196,13 +239,18 @@ impl Disk {
     }
 
     pub fn name(&self) -> String {
-        self.path.as_ref().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "(memory)".into())
+        self.path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "(memory)".into())
     }
 }
 
 /// Write a freshly formatted (FAT12) blank diskette image.
 pub fn create_formatted_floppy(path: &Path, size: u64) -> std::io::Result<()> {
-    let (cyls, heads, spt) = floppy_geometry(size).ok_or_else(|| std::io::Error::other("unsupported floppy size"))?;
+    let (cyls, heads, spt) =
+        floppy_geometry(size).ok_or_else(|| std::io::Error::other("unsupported floppy size"))?;
     let total = cyls * heads * spt;
     let (spc, root, media, spf) = match size {
         368_640 => (2u8, 112u16, 0xFDu8, 2u16),

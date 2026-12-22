@@ -245,7 +245,17 @@ fn put(rom: &mut [u8], off: u16, bytes: &[u8]) {
 
 /// Generic service stub: STI; OUT E7,AL; JMP $+3; db n; RETF 2
 fn gen_stub(n: u8, sti: bool) -> [u8; 9] {
-    [if sti { 0xFB } else { 0x90 }, 0xE6, 0xE7, 0xEB, 0x01, n, 0xCA, 0x02, 0x00]
+    [
+        if sti { 0xFB } else { 0x90 },
+        0xE6,
+        0xE7,
+        0xEB,
+        0x01,
+        n,
+        0xCA,
+        0x02,
+        0x00,
+    ]
 }
 
 impl Bios {
@@ -292,7 +302,14 @@ impl Bios {
         f[0xFFFF] = 0x00;
         put(f, OFF_IRET, &[0xCF]);
         // pushf; push ax; in al,A1; and al,EF; out A1,al; in al,21; and al,FB; out 21,al; pop ax; popf; retf 2
-        put(f, OFF_PS2_UNMASK, &[0x9C, 0x50, 0xE4, 0xA1, 0x24, 0xEF, 0xE6, 0xA1, 0xE4, 0x21, 0x24, 0xFB, 0xE6, 0x21, 0x58, 0x9D, 0xCA, 0x02, 0x00]);
+        put(
+            f,
+            OFF_PS2_UNMASK,
+            &[
+                0x9C, 0x50, 0xE4, 0xA1, 0x24, 0xEF, 0xE6, 0xA1, 0xE4, 0x21, 0x24, 0xFB, 0xE6, 0x21,
+                0x58, 0x9D, 0xCA, 0x02, 0x00,
+            ],
+        );
         // POST loop
         put(
             f,
@@ -309,7 +326,13 @@ impl Bios {
             ],
         );
         // INT 08: tick, INT 1Ch, EOI
-        put(f, OFF_INT08, &[0xE6, 0xE7, 0xEB, 0x01, 0x08, 0xCD, 0x1C, 0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF]);
+        put(
+            f,
+            OFF_INT08,
+            &[
+                0xE6, 0xE7, 0xEB, 0x01, 0x08, 0xCD, 0x1C, 0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF,
+            ],
+        );
         // INT 09: keyboard with the INT 15h/4Fh intercept
         put(
             f,
@@ -341,7 +364,8 @@ impl Bios {
                 0x3C, 0x21, // cmp al,21h
                 0x75, 0x02, // jne no_data
                 0xE4, 0x60, // in al,60h
-                0xE6, 0xE7, 0xEB, 0x01, 0x74, // svc 74: AH=status, AL=data (may far-call a handler)
+                0xE6, 0xE7, 0xEB, 0x01,
+                0x74, // svc 74: AH=status, AL=data (may far-call a handler)
                 0xEB, 0x03, // jmp exit
                 0x83, 0xC4, 0x08, // D116: add sp,8 (return from the PS/2 callback)
                 0xFA, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, // D119: cli; EOI slave+master
@@ -349,12 +373,27 @@ impl Bios {
             ],
         );
         // INT 75h: FPU error -> NMI handler
-        put(f, OFF_INT75, &[0x50, 0x30, 0xC0, 0xE6, 0xF0, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCD, 0x02, 0xCF]);
+        put(
+            f,
+            OFF_INT75,
+            &[
+                0x50, 0x30, 0xC0, 0xE6, 0xF0, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCD, 0x02,
+                0xCF,
+            ],
+        );
         // default IRQ handlers: EOI only
         put(f, OFF_EOI_M, &[0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF]);
-        put(f, OFF_EOI_S, &[0x50, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF]);
+        put(
+            f,
+            OFF_EOI_S,
+            &[0x50, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF],
+        );
         // INT 71h (IRQ 9) -> INT 0Ah
-        put(f, OFF_INT71, &[0x50, 0xB0, 0x20, 0xE6, 0xA0, 0x58, 0xCD, 0x0A, 0xCF]);
+        put(
+            f,
+            OFF_INT71,
+            &[0x50, 0xB0, 0x20, 0xE6, 0xA0, 0x58, 0xCD, 0x0A, 0xCF],
+        );
         // protected mode entries (16- and 32-bit RETF use the segment's size)
         put(f, OFF_APM16, &[0xE6, 0xE7, 0xEB, 0x01, SVC_APM, 0xCB]);
         put(f, OFF_APM32, &[0xE6, 0xE7, 0xEB, 0x01, SVC_APM, 0xCB]);
@@ -370,9 +409,19 @@ impl Bios {
         dir[10] = 0u8.wrapping_sub(sum);
         put(f, OFF_BIOS32_DIR, &dir);
         // configuration table (INT 15h C0h)
-        put(f, OFF_CFG, &[0x08, 0x00, 0xFC, 0x01, 0x00, 0x74, 0x40, 0x00, 0x00, 0x00]);
+        put(
+            f,
+            OFF_CFG,
+            &[0x08, 0x00, 0xFC, 0x01, 0x00, 0x74, 0x40, 0x00, 0x00, 0x00],
+        );
         // diskette parameter table (1.44 MB)
-        put(f, OFF_FDPT, &[0xAF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x6C, 0xF6, 0x0F, 0x08]);
+        put(
+            f,
+            OFF_FDPT,
+            &[
+                0xAF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x6C, 0xF6, 0x0F, 0x08,
+            ],
+        );
         // fonts
         let f8 = video::FONT8;
         put(f, OFF_FONT8_LO, &f8[..1024]);
@@ -501,7 +550,15 @@ pub fn service(m: &mut Machine, n: u8) {
     let Machine { cpu, bus, bios, .. } = m;
     bus.dev.now = now;
     if bios.trace_rom {
-        eprintln!("rom: svc {n:02X} AX={:04X} BX={:04X} CX={:04X} DX={:04X} at {:04X}:{:04X}", ax(cpu), bx(cpu), cx(cpu), dx(cpu), cpu.seg[CS].sel, cpu.eip);
+        eprintln!(
+            "rom: svc {n:02X} AX={:04X} BX={:04X} CX={:04X} DX={:04X} at {:04X}:{:04X}",
+            ax(cpu),
+            bx(cpu),
+            cx(cpu),
+            dx(cpu),
+            cpu.seg[CS].sel,
+            cpu.eip
+        );
     }
     match n {
         0x05 => {}
@@ -631,7 +688,10 @@ impl Bios {
                 let f1 = bda8(cpu, bus, 0x17);
                 let f2 = bda8(cpu, bus, 0x18);
                 let f3 = bda8(cpu, bus, 0x96);
-                let hi = (f2 & 0x73) | (f3 & 0x0C) | if f2 & 0x04 != 0 { 0x80 } else { 0 } | if f1 & 0x04 != 0 { 0 } else { 0 };
+                let hi = (f2 & 0x73)
+                    | (f3 & 0x0C)
+                    | if f2 & 0x04 != 0 { 0x80 } else { 0 }
+                    | if f1 & 0x04 != 0 { 0 } else { 0 };
                 set16(cpu, EAX, (hi as u16) << 8 | f1 as u16);
             }
             0x03 => {
@@ -815,7 +875,11 @@ impl Bios {
             0x87 => {
                 // block move: GDT at ES:SI, CX words
                 let gdt = seg_lin(cpu, ES, cpu.r[ESI] & 0xFFFF);
-                let desc_base = |cpu: &Cpu, bus: &mut Bus, a: u32| -> u32 { rd16(cpu, bus, a + 2) as u32 | (rd8(cpu, bus, a + 4) as u32) << 16 | (rd8(cpu, bus, a + 7) as u32) << 24 };
+                let desc_base = |cpu: &Cpu, bus: &mut Bus, a: u32| -> u32 {
+                    rd16(cpu, bus, a + 2) as u32
+                        | (rd8(cpu, bus, a + 4) as u32) << 16
+                        | (rd8(cpu, bus, a + 7) as u32) << 24
+                };
                 let src = desc_base(cpu, bus, gdt + 0x10);
                 let dst = desc_base(cpu, bus, gdt + 0x18);
                 let n = cx(cpu) as u32 * 2;
@@ -1017,7 +1081,14 @@ impl Bios {
                     set_cf(cpu, true);
                     return;
                 }
-                let found: Vec<u8> = bus.dev.pci.devices().into_iter().filter(|d| d.1 == ven && d.2 == dev).map(|d| d.0).collect();
+                let found: Vec<u8> = bus
+                    .dev
+                    .pci
+                    .devices()
+                    .into_iter()
+                    .filter(|d| d.1 == ven && d.2 == dev)
+                    .map(|d| d.0)
+                    .collect();
                 match found.get(idx as usize) {
                     Some(&d) => {
                         set16(cpu, EBX, (d as u16) << 3);
@@ -1032,7 +1103,14 @@ impl Bios {
             0x03 => {
                 let class = cpu.r[ECX] & 0xFF_FFFF;
                 let idx = cpu.r[ESI] as u16;
-                let found: Vec<u8> = bus.dev.pci.devices().into_iter().filter(|d| d.3 == class).map(|d| d.0).collect();
+                let found: Vec<u8> = bus
+                    .dev
+                    .pci
+                    .devices()
+                    .into_iter()
+                    .filter(|d| d.3 == class)
+                    .map(|d| d.0)
+                    .collect();
                 match found.get(idx as usize) {
                     Some(&d) => {
                         set16(cpu, EBX, (d as u16) << 3);
@@ -1111,7 +1189,10 @@ pub fn init_ivt_bda(cpu: &mut Cpu, bus: &mut Bus) {
     set_vec(cpu, bus, 0x71, ROM_SEG, OFF_INT71);
     set_vec(cpu, bus, 0x74, ROM_SEG, OFF_INT74);
     set_vec(cpu, bus, 0x75, ROM_SEG, OFF_INT75);
-    for v in [0x05u8, 0x0E, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x33, 0x40, 0x70, 0x76, 0x77] {
+    for v in [
+        0x05u8, 0x0E, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x33, 0x40, 0x70,
+        0x76, 0x77,
+    ] {
         set_vec(cpu, bus, v, ROM_SEG, stub_off(v));
     }
     set_vec(cpu, bus, 0x10, VROM_SEG, video::OFF_INT10);
@@ -1170,7 +1251,11 @@ pub(crate) fn hdpt_offsets() -> [u16; 2] {
 }
 
 pub(crate) fn int74_return(params: bool) -> u16 {
-    if params { OFF_INT74_RET_PARAMS } else { OFF_INT74_RET }
+    if params {
+        OFF_INT74_RET_PARAMS
+    } else {
+        OFF_INT74_RET
+    }
 }
 
 /// Refresh the built-in mouse driver's cursor overlay after host input.

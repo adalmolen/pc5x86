@@ -273,7 +273,13 @@ impl Engine {
             }
             0xA2E8 => self.bkgd = self.color32(self.bkgd, v, 0),
             0xA6E8 => self.frgd = self.color32(self.frgd, v, 1),
-            0xAAE8 => self.wrt_mask = if Self::bpp(crtc) == 4 { (self.wrt_mask << 16) | v as u32 } else { v as u32 | 0xFFFF_0000 },
+            0xAAE8 => {
+                self.wrt_mask = if Self::bpp(crtc) == 4 {
+                    (self.wrt_mask << 16) | v as u32
+                } else {
+                    v as u32 | 0xFFFF_0000
+                }
+            }
             0xAEE8 => self.rd_mask = v as u32,
             0xB2E8 => self.color_cmp = v as u32,
             0xB6E8 => self.bkgd_mix = v,
@@ -290,7 +296,11 @@ impl Engine {
         // in 32-bit modes the colour is written as two words (low first)
         if self.multi[0xE] & 0x10 != 0 {
             self.hi_color_next[which] = !self.hi_color_next[which];
-            if self.hi_color_next[which] { (old & 0xFFFF_0000) | v as u32 } else { (old & 0xFFFF) | (v as u32) << 16 }
+            if self.hi_color_next[which] {
+                (old & 0xFFFF_0000) | v as u32
+            } else {
+                (old & 0xFFFF) | (v as u32) << 16
+            }
         } else {
             v as u32
         }
@@ -301,8 +311,17 @@ impl Engine {
         match bpp {
             1 => vram[a & MASK] as u32,
             2 => u16::from_le_bytes([vram[a & MASK], vram[(a + 1) & MASK]]) as u32,
-            3 => (vram[a & MASK] as u32) | (vram[(a + 1) & MASK] as u32) << 8 | (vram[(a + 2) & MASK] as u32) << 16,
-            _ => u32::from_le_bytes([vram[a & MASK], vram[(a + 1) & MASK], vram[(a + 2) & MASK], vram[(a + 3) & MASK]]),
+            3 => {
+                (vram[a & MASK] as u32)
+                    | (vram[(a + 1) & MASK] as u32) << 8
+                    | (vram[(a + 2) & MASK] as u32) << 16
+            }
+            _ => u32::from_le_bytes([
+                vram[a & MASK],
+                vram[(a + 1) & MASK],
+                vram[(a + 2) & MASK],
+                vram[(a + 3) & MASK],
+            ]),
         }
     }
 
@@ -323,7 +342,16 @@ impl Engine {
     /// Draw one pixel at (x, y). `fg` selects the foreground mix (for mono
     /// sources); `cpu` is CPU pixel data and `src` the source bitmap pixel.
     #[allow(clippy::too_many_arguments)]
-    fn plot(&mut self, vram: &mut [u8], crtc: &[u8; 256], x: i32, y: i32, fg: bool, cpu: u32, src: u32) {
+    fn plot(
+        &mut self,
+        vram: &mut [u8],
+        crtc: &[u8; 256],
+        x: i32,
+        y: i32,
+        fg: bool,
+        cpu: u32,
+        src: u32,
+    ) {
         if x < 0 || y < 0 || self.clipped(x, y) {
             return;
         }
@@ -429,7 +457,10 @@ impl Engine {
     }
 
     fn pos(&self) -> (i32, i32) {
-        (self.cur_x as i32 + self.x * self.sx, self.cur_y as i32 + self.y * self.sy)
+        (
+            self.cur_x as i32 + self.x * self.sx,
+            self.cur_y as i32 + self.y * self.sy,
+        )
     }
 
     fn run_rect(&mut self, vram: &mut [u8], crtc: &[u8; 256]) {
@@ -439,7 +470,11 @@ impl Engine {
                 let px = self.cur_x as i32 + x * self.sx;
                 let py = self.cur_y as i32 + y * self.sy;
                 if draw {
-                    let src = if (self.multi[0xA] >> 6) & 3 == 3 { Self::pixel_at(vram, crtc, px, py) } else { 0 };
+                    let src = if (self.multi[0xA] >> 6) & 3 == 3 {
+                        Self::pixel_at(vram, crtc, px, py)
+                    } else {
+                        0
+                    };
                     let fg = self.mono_from_src(src);
                     self.plot(vram, crtc, px, py, fg, 0, src);
                 }
@@ -507,7 +542,10 @@ impl Engine {
                 _ => (1, 1),
             }
         } else {
-            (if self.cmd & 0x20 != 0 { 1 } else { -1 }, if self.cmd & 0x80 != 0 { 1 } else { -1 })
+            (
+                if self.cmd & 0x20 != 0 { 1 } else { -1 },
+                if self.cmd & 0x80 != 0 { 1 } else { -1 },
+            )
         };
         let mut x = self.cur_x as i32;
         let mut y = self.cur_y as i32;
@@ -528,7 +566,11 @@ impl Engine {
                 y += dy;
             } else {
                 if self.line_err >= 0 {
-                    if ymajor { x += dx } else { y += dy }
+                    if ymajor {
+                        x += dx
+                    } else {
+                        y += dy
+                    }
                     self.line_err += diastp;
                 } else {
                     self.line_err += axstp;

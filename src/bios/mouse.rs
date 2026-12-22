@@ -107,9 +107,21 @@ impl MouseDrv {
 
     /// INT 33h function 0: reset for the given virtual screen size.
     fn reset(&mut self, w: i32, h: i32) {
-        let keep = (self.used, self.buttons, self.installed, self.ps2_handler, self.ps2_enabled);
+        let keep = (
+            self.used,
+            self.buttons,
+            self.installed,
+            self.ps2_handler,
+            self.ps2_enabled,
+        );
         *self = MouseDrv::new();
-        (self.used, self.buttons, self.installed, self.ps2_handler, self.ps2_enabled) = keep;
+        (
+            self.used,
+            self.buttons,
+            self.installed,
+            self.ps2_handler,
+            self.ps2_enabled,
+        ) = keep;
         self.max_x = w - 1;
         self.max_y = h - 1;
         self.x = (w / 2) as f64;
@@ -131,8 +143,10 @@ impl MouseDrv {
         }
         self.mickey_x += mx;
         self.mickey_y += my;
-        self.x = (self.x + mx * 8.0 / self.ratio_x).clamp(self.min_x as f64, self.max_x as f64 + 0.999);
-        self.y = (self.y + my * 8.0 / self.ratio_y).clamp(self.min_y as f64, self.max_y as f64 + 0.999);
+        self.x =
+            (self.x + mx * 8.0 / self.ratio_x).clamp(self.min_x as f64, self.max_x as f64 + 0.999);
+        self.y =
+            (self.y + my * 8.0 / self.ratio_y).clamp(self.min_y as f64, self.max_y as f64 + 0.999);
         self.events |= 1;
     }
 
@@ -142,7 +156,10 @@ impl MouseDrv {
         if !self.enabled {
             return;
         }
-        let (w, h) = ((self.max_x - self.min_x + 1) as f64, (self.max_y - self.min_y + 1) as f64);
+        let (w, h) = (
+            (self.max_x - self.min_x + 1) as f64,
+            (self.max_y - self.min_y + 1) as f64,
+        );
         let (vw, vh) = (self.virt_w as f64, self.virt_h as f64);
         let vx = fx * vw;
         let vy = fy * vh;
@@ -271,7 +288,12 @@ pub fn int33(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, _now: u64) {
     let (bxv, cxv, dxv) = (bx(c), cx(c), dx(c));
     b.mouse.used = true;
     if b.trace33 {
-        eprintln!("int33 ax={f:04X} bx={bxv:04X} cx={cxv:04X} dx={dxv:04X} pos={},{} btn={}", b.mouse.ix(), b.mouse.iy(), b.mouse.buttons);
+        eprintln!(
+            "int33 ax={f:04X} bx={bxv:04X} cx={cxv:04X} dx={dxv:04X} pos={},{} btn={}",
+            b.mouse.ix(),
+            b.mouse.iy(),
+            b.mouse.buttons
+        );
     }
     if !b.mouse.installed {
         return;
@@ -289,7 +311,11 @@ pub fn int33(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, _now: u64) {
         0x01 => b.mouse.visible = (b.mouse.visible + 1).min(0),
         0x02 => b.mouse.visible -= 1,
         0x03 => {
-            let (bt, x, y) = (b.mouse.buttons as u16, b.mouse.ix() as u16, b.mouse.iy() as u16);
+            let (bt, x, y) = (
+                b.mouse.buttons as u16,
+                b.mouse.ix() as u16,
+                b.mouse.iy() as u16,
+            );
             set16(c, EBX, bt);
             set16(c, ECX, x);
             set16(c, EDX, y);
@@ -302,7 +328,11 @@ pub fn int33(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, _now: u64) {
         0x05 | 0x06 => {
             let i = (bxv as usize).min(2);
             let ms = &mut b.mouse;
-            let log = if f == 5 { &mut ms.press[i] } else { &mut ms.release[i] };
+            let log = if f == 5 {
+                &mut ms.press[i]
+            } else {
+                &mut ms.release[i]
+            };
             let (n, x, y) = (log.count, log.x as u16, log.y as u16);
             log.count = 0;
             let bt = ms.buttons as u16;
@@ -423,7 +453,11 @@ pub fn int33(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, _now: u64) {
             set16(c, EDX, my);
         }
         0x2A => {
-            let (v, hx, hy) = (b.mouse.visible as i16 as u16, b.mouse.hot_x as u16, b.mouse.hot_y as u16);
+            let (v, hx, hy) = (
+                b.mouse.visible as i16 as u16,
+                b.mouse.hot_x as u16,
+                b.mouse.hot_y as u16,
+            );
             set16(c, EAX, v);
             set16(c, EBX, hx);
             set16(c, ECX, hy);
@@ -463,7 +497,15 @@ pub fn int74(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, _now: u64) {
     if ah(c) & 0x21 == 0x21 {
         let v = al(c);
         if b.trace33 {
-            eprintln!("int74: byte {:02X} n={} enabled={} handler={:X?} pm={} v86={}", v, b.mouse.ps2_n, b.mouse.ps2_enabled, b.mouse.ps2_handler, c.cr0 & 1, c.v86());
+            eprintln!(
+                "int74: byte {:02X} n={} enabled={} handler={:X?} pm={} v86={}",
+                v,
+                b.mouse.ps2_n,
+                b.mouse.ps2_enabled,
+                b.mouse.ps2_handler,
+                c.cr0 & 1,
+                c.v86()
+            );
         }
         let m = &mut b.mouse;
         if m.ps2_n == 0 && v & 0x08 == 0 {
@@ -497,9 +539,19 @@ pub fn int74(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, _now: u64) {
     let ev = m.events & m.handler_mask;
     m.events = 0;
     let h = m.handler;
-    let regs = (ev, m.buttons as u16, m.ix() as u16, m.iy() as u16, m.mickey_x as i32 as u16, m.mickey_y as i32 as u16);
+    let regs = (
+        ev,
+        m.buttons as u16,
+        m.ix() as u16,
+        m.iy() as u16,
+        m.mickey_x as i32 as u16,
+        m.mickey_y as i32 as u16,
+    );
     if b.trace33 {
-        eprintln!("int33 handler {:04X}:{:04X} ev={:04X} pos={},{} btn={}", h.0, h.1, regs.0, regs.2, regs.3, regs.1);
+        eprintln!(
+            "int33 handler {:04X}:{:04X} ev={:04X} pos={},{} btn={}",
+            h.0, h.1, regs.0, regs.2, regs.3, regs.1
+        );
     }
     set16(c, EAX, regs.0);
     set16(c, EBX, regs.1);
@@ -524,7 +576,12 @@ pub fn int15_c2(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
         set_cf(c, true);
     };
     if b.trace33 {
-        eprintln!("int15 C2: AX={:04X} BX={:04X} ES={:04X}", ax(c), bx(c), c.seg[ES].sel);
+        eprintln!(
+            "int15 C2: AX={:04X} BX={:04X} ES={:04X}",
+            ax(c),
+            bx(c),
+            c.seg[ES].sel
+        );
     }
     let kbc = &mut bus.dev.kbc;
     match al(c) {
@@ -603,7 +660,12 @@ pub fn int15_c2(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
         }
         0x06 => match bh(c) {
             0 => {
-                let st = (kbc.mouse.remote as u8) << 6 | (kbc.mouse.enabled as u8) << 5 | (kbc.mouse.scaling21 as u8) << 4 | (kbc.mouse.buttons & 1) << 2 | (kbc.mouse.buttons & 2) >> 1 | (kbc.mouse.buttons & 4) >> 1;
+                let st = (kbc.mouse.remote as u8) << 6
+                    | (kbc.mouse.enabled as u8) << 5
+                    | (kbc.mouse.scaling21 as u8) << 4
+                    | (kbc.mouse.buttons & 1) << 2
+                    | (kbc.mouse.buttons & 2) >> 1
+                    | (kbc.mouse.buttons & 4) >> 1;
                 let (res, rate) = (kbc.mouse.resolution, kbc.mouse.rate as u8);
                 set_lo(c, EBX, st);
                 set_lo(c, ECX, res);

@@ -56,24 +56,110 @@ struct StdMode {
     h: u16,
 }
 
-const A_TEXT: [u8; 20] = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x07, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x0C, 0x00, 0x0F, 0x08];
-const A_MONO: [u8; 20] = [0x00, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x10, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x0E, 0x00, 0x0F, 0x08];
-const A_G16: [u8; 20] = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x01, 0x00, 0x0F, 0x00];
-const A_EGA: [u8; 20] = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x07, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x01, 0x00, 0x0F, 0x00];
+const A_TEXT: [u8; 20] = [
+    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x07, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F,
+    0x0C, 0x00, 0x0F, 0x08,
+];
+const A_MONO: [u8; 20] = [
+    0x00, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x10, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18,
+    0x0E, 0x00, 0x0F, 0x08,
+];
+const A_G16: [u8; 20] = [
+    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
+    0x01, 0x00, 0x0F, 0x00,
+];
+const A_EGA: [u8; 20] = [
+    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x07, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F,
+    0x01, 0x00, 0x0F, 0x00,
+];
 const G_TEXT: [u8; 9] = [0, 0, 0, 0, 0, 0x10, 0x0E, 0x0F, 0xFF];
 const G_PLANAR: [u8; 9] = [0, 0, 0, 0, 0, 0x00, 0x05, 0x0F, 0xFF];
-const C_TEXT80: [u8; 25] = [0x5F, 0x4F, 0x50, 0x82, 0x55, 0x81, 0xBF, 0x1F, 0x00, 0x4F, 0x0D, 0x0E, 0, 0, 0, 0, 0x9C, 0x8E, 0x8F, 0x28, 0x1F, 0x96, 0xB9, 0xA3, 0xFF];
-const C_TEXT40: [u8; 25] = [0x2D, 0x27, 0x28, 0x90, 0x2B, 0xA0, 0xBF, 0x1F, 0x00, 0x4F, 0x0D, 0x0E, 0, 0, 0, 0, 0x9C, 0x8E, 0x8F, 0x14, 0x1F, 0x96, 0xB9, 0xA3, 0xFF];
-const C_TEXT80_350: [u8; 25] = [0x5F, 0x4F, 0x50, 0x82, 0x55, 0x81, 0xBF, 0x1F, 0x00, 0x4D, 0x0B, 0x0C, 0, 0, 0, 0, 0x83, 0x85, 0x5D, 0x28, 0x1F, 0x63, 0xBA, 0xA3, 0xFF];
-const C_TEXT40_350: [u8; 25] = [0x2D, 0x27, 0x28, 0x90, 0x2B, 0xA0, 0xBF, 0x1F, 0x00, 0x4D, 0x0B, 0x0C, 0, 0, 0, 0, 0x83, 0x85, 0x5D, 0x14, 0x1F, 0x63, 0xBA, 0xA3, 0xFF];
-const C_350G: [u8; 25] = [0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0xBF, 0x1F, 0x00, 0x40, 0x00, 0x00, 0, 0, 0, 0, 0x83, 0x85, 0x5D, 0x28, 0x0F, 0x63, 0xBA, 0xE3, 0xFF];
-const C_480G: [u8; 25] = [0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0x0B, 0x3E, 0x00, 0x40, 0x00, 0x00, 0, 0, 0, 0, 0xEA, 0x8C, 0xDF, 0x28, 0x00, 0xE7, 0x04, 0xE3, 0xFF];
+const C_TEXT80: [u8; 25] = [
+    0x5F, 0x4F, 0x50, 0x82, 0x55, 0x81, 0xBF, 0x1F, 0x00, 0x4F, 0x0D, 0x0E, 0, 0, 0, 0, 0x9C, 0x8E,
+    0x8F, 0x28, 0x1F, 0x96, 0xB9, 0xA3, 0xFF,
+];
+const C_TEXT40: [u8; 25] = [
+    0x2D, 0x27, 0x28, 0x90, 0x2B, 0xA0, 0xBF, 0x1F, 0x00, 0x4F, 0x0D, 0x0E, 0, 0, 0, 0, 0x9C, 0x8E,
+    0x8F, 0x14, 0x1F, 0x96, 0xB9, 0xA3, 0xFF,
+];
+const C_TEXT80_350: [u8; 25] = [
+    0x5F, 0x4F, 0x50, 0x82, 0x55, 0x81, 0xBF, 0x1F, 0x00, 0x4D, 0x0B, 0x0C, 0, 0, 0, 0, 0x83, 0x85,
+    0x5D, 0x28, 0x1F, 0x63, 0xBA, 0xA3, 0xFF,
+];
+const C_TEXT40_350: [u8; 25] = [
+    0x2D, 0x27, 0x28, 0x90, 0x2B, 0xA0, 0xBF, 0x1F, 0x00, 0x4D, 0x0B, 0x0C, 0, 0, 0, 0, 0x83, 0x85,
+    0x5D, 0x14, 0x1F, 0x63, 0xBA, 0xA3, 0xFF,
+];
+const C_350G: [u8; 25] = [
+    0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0xBF, 0x1F, 0x00, 0x40, 0x00, 0x00, 0, 0, 0, 0, 0x83, 0x85,
+    0x5D, 0x28, 0x0F, 0x63, 0xBA, 0xE3, 0xFF,
+];
+const C_480G: [u8; 25] = [
+    0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0x0B, 0x3E, 0x00, 0x40, 0x00, 0x00, 0, 0, 0, 0, 0xEA, 0x8C,
+    0xDF, 0x28, 0x00, 0xE7, 0x04, 0xE3, 0xFF,
+];
 
 static STD_MODES: [StdMode; 15] = [
-    StdMode { mode: 0x00, cols: 40, rows: 25, ch: 16, page: 0x0800, seq: [0x08, 0x03, 0x00, 0x02], misc: 0x67, crtc: C_TEXT40, attr: A_TEXT, gc: G_TEXT, kind: Kind::Text, w: 40, h: 25 },
-    StdMode { mode: 0x01, cols: 40, rows: 25, ch: 16, page: 0x0800, seq: [0x08, 0x03, 0x00, 0x02], misc: 0x67, crtc: C_TEXT40, attr: A_TEXT, gc: G_TEXT, kind: Kind::Text, w: 40, h: 25 },
-    StdMode { mode: 0x02, cols: 80, rows: 25, ch: 16, page: 0x1000, seq: [0x00, 0x03, 0x00, 0x02], misc: 0x67, crtc: C_TEXT80, attr: A_TEXT, gc: G_TEXT, kind: Kind::Text, w: 80, h: 25 },
-    StdMode { mode: 0x03, cols: 80, rows: 25, ch: 16, page: 0x1000, seq: [0x00, 0x03, 0x00, 0x02], misc: 0x67, crtc: C_TEXT80, attr: A_TEXT, gc: G_TEXT, kind: Kind::Text, w: 80, h: 25 },
+    StdMode {
+        mode: 0x00,
+        cols: 40,
+        rows: 25,
+        ch: 16,
+        page: 0x0800,
+        seq: [0x08, 0x03, 0x00, 0x02],
+        misc: 0x67,
+        crtc: C_TEXT40,
+        attr: A_TEXT,
+        gc: G_TEXT,
+        kind: Kind::Text,
+        w: 40,
+        h: 25,
+    },
+    StdMode {
+        mode: 0x01,
+        cols: 40,
+        rows: 25,
+        ch: 16,
+        page: 0x0800,
+        seq: [0x08, 0x03, 0x00, 0x02],
+        misc: 0x67,
+        crtc: C_TEXT40,
+        attr: A_TEXT,
+        gc: G_TEXT,
+        kind: Kind::Text,
+        w: 40,
+        h: 25,
+    },
+    StdMode {
+        mode: 0x02,
+        cols: 80,
+        rows: 25,
+        ch: 16,
+        page: 0x1000,
+        seq: [0x00, 0x03, 0x00, 0x02],
+        misc: 0x67,
+        crtc: C_TEXT80,
+        attr: A_TEXT,
+        gc: G_TEXT,
+        kind: Kind::Text,
+        w: 80,
+        h: 25,
+    },
+    StdMode {
+        mode: 0x03,
+        cols: 80,
+        rows: 25,
+        ch: 16,
+        page: 0x1000,
+        seq: [0x00, 0x03, 0x00, 0x02],
+        misc: 0x67,
+        crtc: C_TEXT80,
+        attr: A_TEXT,
+        gc: G_TEXT,
+        kind: Kind::Text,
+        w: 80,
+        h: 25,
+    },
     StdMode {
         mode: 0x04,
         cols: 40,
@@ -82,8 +168,14 @@ static STD_MODES: [StdMode; 15] = [
         page: 0x4000,
         seq: [0x09, 0x03, 0x00, 0x02],
         misc: 0x63,
-        crtc: [0x2D, 0x27, 0x28, 0x90, 0x2B, 0x80, 0xBF, 0x1F, 0x00, 0xC1, 0x00, 0x00, 0, 0, 0, 0, 0x9C, 0x8E, 0x8F, 0x14, 0x00, 0x96, 0xB9, 0xA2, 0xFF],
-        attr: [0x00, 0x13, 0x15, 0x17, 0x02, 0x04, 0x06, 0x07, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x01, 0x00, 0x03, 0x00],
+        crtc: [
+            0x2D, 0x27, 0x28, 0x90, 0x2B, 0x80, 0xBF, 0x1F, 0x00, 0xC1, 0x00, 0x00, 0, 0, 0, 0,
+            0x9C, 0x8E, 0x8F, 0x14, 0x00, 0x96, 0xB9, 0xA2, 0xFF,
+        ],
+        attr: [
+            0x00, 0x13, 0x15, 0x17, 0x02, 0x04, 0x06, 0x07, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
+            0x16, 0x17, 0x01, 0x00, 0x03, 0x00,
+        ],
         gc: [0, 0, 0, 0, 0, 0x30, 0x0F, 0x0F, 0xFF],
         kind: Kind::Cga4,
         w: 320,
@@ -97,8 +189,14 @@ static STD_MODES: [StdMode; 15] = [
         page: 0x4000,
         seq: [0x09, 0x03, 0x00, 0x02],
         misc: 0x63,
-        crtc: [0x2D, 0x27, 0x28, 0x90, 0x2B, 0x80, 0xBF, 0x1F, 0x00, 0xC1, 0x00, 0x00, 0, 0, 0, 0, 0x9C, 0x8E, 0x8F, 0x14, 0x00, 0x96, 0xB9, 0xA2, 0xFF],
-        attr: [0x00, 0x13, 0x15, 0x17, 0x02, 0x04, 0x06, 0x07, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x01, 0x00, 0x03, 0x00],
+        crtc: [
+            0x2D, 0x27, 0x28, 0x90, 0x2B, 0x80, 0xBF, 0x1F, 0x00, 0xC1, 0x00, 0x00, 0, 0, 0, 0,
+            0x9C, 0x8E, 0x8F, 0x14, 0x00, 0x96, 0xB9, 0xA2, 0xFF,
+        ],
+        attr: [
+            0x00, 0x13, 0x15, 0x17, 0x02, 0x04, 0x06, 0x07, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
+            0x16, 0x17, 0x01, 0x00, 0x03, 0x00,
+        ],
         gc: [0, 0, 0, 0, 0, 0x30, 0x0F, 0x0F, 0xFF],
         kind: Kind::Cga4,
         w: 320,
@@ -112,8 +210,14 @@ static STD_MODES: [StdMode; 15] = [
         page: 0x4000,
         seq: [0x01, 0x01, 0x00, 0x06],
         misc: 0x63,
-        crtc: [0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0xBF, 0x1F, 0x00, 0xC1, 0x00, 0x00, 0, 0, 0, 0, 0x9C, 0x8E, 0x8F, 0x28, 0x00, 0x96, 0xB9, 0xC2, 0xFF],
-        attr: [0x00, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x01, 0x00, 0x01, 0x00],
+        crtc: [
+            0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0xBF, 0x1F, 0x00, 0xC1, 0x00, 0x00, 0, 0, 0, 0,
+            0x9C, 0x8E, 0x8F, 0x28, 0x00, 0x96, 0xB9, 0xC2, 0xFF,
+        ],
+        attr: [
+            0x00, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17,
+            0x17, 0x17, 0x01, 0x00, 0x01, 0x00,
+        ],
         gc: [0, 0, 0, 0, 0, 0x00, 0x0D, 0x0F, 0xFF],
         kind: Kind::Cga2,
         w: 640,
@@ -127,7 +231,10 @@ static STD_MODES: [StdMode; 15] = [
         page: 0x1000,
         seq: [0x00, 0x03, 0x00, 0x02],
         misc: 0x66,
-        crtc: [0x5F, 0x4F, 0x50, 0x82, 0x55, 0x81, 0xBF, 0x1F, 0x00, 0x4F, 0x0D, 0x0E, 0, 0, 0, 0, 0x9C, 0x8E, 0x8F, 0x28, 0x0F, 0x96, 0xB9, 0xA3, 0xFF],
+        crtc: [
+            0x5F, 0x4F, 0x50, 0x82, 0x55, 0x81, 0xBF, 0x1F, 0x00, 0x4F, 0x0D, 0x0E, 0, 0, 0, 0,
+            0x9C, 0x8E, 0x8F, 0x28, 0x0F, 0x96, 0xB9, 0xA3, 0xFF,
+        ],
         attr: A_MONO,
         gc: [0, 0, 0, 0, 0, 0x10, 0x0A, 0x0F, 0xFF],
         kind: Kind::Text,
@@ -142,7 +249,10 @@ static STD_MODES: [StdMode; 15] = [
         page: 0x2000,
         seq: [0x09, 0x0F, 0x00, 0x06],
         misc: 0x63,
-        crtc: [0x2D, 0x27, 0x28, 0x90, 0x2B, 0x80, 0xBF, 0x1F, 0x00, 0xC0, 0x00, 0x00, 0, 0, 0, 0, 0x9C, 0x8E, 0x8F, 0x14, 0x00, 0x96, 0xB9, 0xE3, 0xFF],
+        crtc: [
+            0x2D, 0x27, 0x28, 0x90, 0x2B, 0x80, 0xBF, 0x1F, 0x00, 0xC0, 0x00, 0x00, 0, 0, 0, 0,
+            0x9C, 0x8E, 0x8F, 0x14, 0x00, 0x96, 0xB9, 0xE3, 0xFF,
+        ],
         attr: A_G16,
         gc: G_PLANAR,
         kind: Kind::Planar,
@@ -157,7 +267,10 @@ static STD_MODES: [StdMode; 15] = [
         page: 0x4000,
         seq: [0x01, 0x0F, 0x00, 0x06],
         misc: 0x63,
-        crtc: [0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0xBF, 0x1F, 0x00, 0xC0, 0x00, 0x00, 0, 0, 0, 0, 0x9C, 0x8E, 0x8F, 0x28, 0x00, 0x96, 0xB9, 0xE3, 0xFF],
+        crtc: [
+            0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0xBF, 0x1F, 0x00, 0xC0, 0x00, 0x00, 0, 0, 0, 0,
+            0x9C, 0x8E, 0x8F, 0x28, 0x00, 0x96, 0xB9, 0xE3, 0xFF,
+        ],
         attr: A_G16,
         gc: G_PLANAR,
         kind: Kind::Planar,
@@ -173,13 +286,30 @@ static STD_MODES: [StdMode; 15] = [
         seq: [0x01, 0x0F, 0x00, 0x06],
         misc: 0xA2,
         crtc: C_350G,
-        attr: [0x00, 0x08, 0x00, 0x00, 0x18, 0x18, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x0B, 0x00, 0x05, 0x00],
+        attr: [
+            0x00, 0x08, 0x00, 0x00, 0x18, 0x18, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x18,
+            0x00, 0x00, 0x0B, 0x00, 0x05, 0x00,
+        ],
         gc: G_PLANAR,
         kind: Kind::Planar,
         w: 640,
         h: 350,
     },
-    StdMode { mode: 0x10, cols: 80, rows: 25, ch: 14, page: 0x8000, seq: [0x01, 0x0F, 0x00, 0x06], misc: 0xA3, crtc: C_350G, attr: A_EGA, gc: G_PLANAR, kind: Kind::Planar, w: 640, h: 350 },
+    StdMode {
+        mode: 0x10,
+        cols: 80,
+        rows: 25,
+        ch: 14,
+        page: 0x8000,
+        seq: [0x01, 0x0F, 0x00, 0x06],
+        misc: 0xA3,
+        crtc: C_350G,
+        attr: A_EGA,
+        gc: G_PLANAR,
+        kind: Kind::Planar,
+        w: 640,
+        h: 350,
+    },
     StdMode {
         mode: 0x11,
         cols: 80,
@@ -188,14 +318,34 @@ static STD_MODES: [StdMode; 15] = [
         page: 0xA000,
         seq: [0x01, 0x0F, 0x00, 0x06],
         misc: 0xE3,
-        crtc: [0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0x0B, 0x3E, 0x00, 0x40, 0x00, 0x00, 0, 0, 0, 0, 0xEA, 0x8C, 0xDF, 0x28, 0x00, 0xE7, 0x04, 0xC3, 0xFF],
-        attr: [0x00, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x01, 0x00, 0x0F, 0x00],
+        crtc: [
+            0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0x0B, 0x3E, 0x00, 0x40, 0x00, 0x00, 0, 0, 0, 0,
+            0xEA, 0x8C, 0xDF, 0x28, 0x00, 0xE7, 0x04, 0xC3, 0xFF,
+        ],
+        attr: [
+            0x00, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F,
+            0x3F, 0x3F, 0x01, 0x00, 0x0F, 0x00,
+        ],
         gc: G_PLANAR,
         kind: Kind::Planar,
         w: 640,
         h: 480,
     },
-    StdMode { mode: 0x12, cols: 80, rows: 30, ch: 16, page: 0xA000, seq: [0x01, 0x0F, 0x00, 0x06], misc: 0xE3, crtc: C_480G, attr: A_EGA, gc: G_PLANAR, kind: Kind::Planar, w: 640, h: 480 },
+    StdMode {
+        mode: 0x12,
+        cols: 80,
+        rows: 30,
+        ch: 16,
+        page: 0xA000,
+        seq: [0x01, 0x0F, 0x00, 0x06],
+        misc: 0xE3,
+        crtc: C_480G,
+        attr: A_EGA,
+        gc: G_PLANAR,
+        kind: Kind::Planar,
+        w: 640,
+        h: 480,
+    },
     StdMode {
         mode: 0x13,
         cols: 40,
@@ -204,8 +354,14 @@ static STD_MODES: [StdMode; 15] = [
         page: 0x2000,
         seq: [0x01, 0x0F, 0x00, 0x0E],
         misc: 0x63,
-        crtc: [0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0xBF, 0x1F, 0x00, 0x41, 0x00, 0x00, 0, 0, 0, 0, 0x9C, 0x8E, 0x8F, 0x28, 0x40, 0x96, 0xB9, 0xA3, 0xFF],
-        attr: [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x41, 0x00, 0x0F, 0x00],
+        crtc: [
+            0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0xBF, 0x1F, 0x00, 0x41, 0x00, 0x00, 0, 0, 0, 0,
+            0x9C, 0x8E, 0x8F, 0x28, 0x40, 0x96, 0xB9, 0xA3, 0xFF,
+        ],
+        attr: [
+            0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D,
+            0x0E, 0x0F, 0x41, 0x00, 0x0F, 0x00,
+        ],
         gc: [0, 0, 0, 0, 0, 0x40, 0x05, 0x0F, 0xFF],
         kind: Kind::Chain4,
         w: 320,
@@ -228,21 +384,96 @@ struct VMode {
 }
 
 const VESA_MODES: [VMode; 15] = [
-    VMode { num: 0x100, w: 640, h: 400, bpp: 8 },
-    VMode { num: 0x101, w: 640, h: 480, bpp: 8 },
-    VMode { num: 0x102, w: 800, h: 600, bpp: 4 },
-    VMode { num: 0x103, w: 800, h: 600, bpp: 8 },
-    VMode { num: 0x104, w: 1024, h: 768, bpp: 4 },
-    VMode { num: 0x105, w: 1024, h: 768, bpp: 8 },
-    VMode { num: 0x110, w: 640, h: 480, bpp: 15 },
-    VMode { num: 0x111, w: 640, h: 480, bpp: 16 },
-    VMode { num: 0x113, w: 800, h: 600, bpp: 15 },
-    VMode { num: 0x114, w: 800, h: 600, bpp: 16 },
-    VMode { num: 0x112, w: 640, h: 480, bpp: 32 },
-    VMode { num: 0x115, w: 800, h: 600, bpp: 32 },
-    VMode { num: 0x116, w: 1024, h: 768, bpp: 15 },
-    VMode { num: 0x117, w: 1024, h: 768, bpp: 16 },
-    VMode { num: 0x118, w: 1024, h: 768, bpp: 32 },
+    VMode {
+        num: 0x100,
+        w: 640,
+        h: 400,
+        bpp: 8,
+    },
+    VMode {
+        num: 0x101,
+        w: 640,
+        h: 480,
+        bpp: 8,
+    },
+    VMode {
+        num: 0x102,
+        w: 800,
+        h: 600,
+        bpp: 4,
+    },
+    VMode {
+        num: 0x103,
+        w: 800,
+        h: 600,
+        bpp: 8,
+    },
+    VMode {
+        num: 0x104,
+        w: 1024,
+        h: 768,
+        bpp: 4,
+    },
+    VMode {
+        num: 0x105,
+        w: 1024,
+        h: 768,
+        bpp: 8,
+    },
+    VMode {
+        num: 0x110,
+        w: 640,
+        h: 480,
+        bpp: 15,
+    },
+    VMode {
+        num: 0x111,
+        w: 640,
+        h: 480,
+        bpp: 16,
+    },
+    VMode {
+        num: 0x113,
+        w: 800,
+        h: 600,
+        bpp: 15,
+    },
+    VMode {
+        num: 0x114,
+        w: 800,
+        h: 600,
+        bpp: 16,
+    },
+    VMode {
+        num: 0x112,
+        w: 640,
+        h: 480,
+        bpp: 32,
+    },
+    VMode {
+        num: 0x115,
+        w: 800,
+        h: 600,
+        bpp: 32,
+    },
+    VMode {
+        num: 0x116,
+        w: 1024,
+        h: 768,
+        bpp: 15,
+    },
+    VMode {
+        num: 0x117,
+        w: 1024,
+        h: 768,
+        bpp: 16,
+    },
+    VMode {
+        num: 0x118,
+        w: 1024,
+        h: 768,
+        bpp: 32,
+    },
 ];
 
 fn vesa_mode(n: u16) -> Option<VMode> {
@@ -263,7 +494,11 @@ impl VMode {
         }
     }
     fn pitch(&self) -> u32 {
-        if self.bpp == 4 { self.w as u32 / 8 } else { self.w as u32 * self.bytes_pp() }
+        if self.bpp == 4 {
+            self.w as u32 / 8
+        } else {
+            self.w as u32 * self.bytes_pp()
+        }
     }
     fn kind(&self) -> Kind {
         match self.bpp {
@@ -277,12 +512,40 @@ impl VMode {
 /// CRTC timings (misc, crtc) for the SVGA resolutions.
 fn svga_timing(w: u16, h: u16) -> (u8, [u8; 25], [u8; 2]) {
     match (w, h) {
-        (640, 400) => (0x63, [0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0xBF, 0x1F, 0x00, 0x40, 0, 0, 0, 0, 0, 0, 0x9C, 0x8E, 0x8F, 0x50, 0x00, 0x96, 0xB9, 0xE3, 0xFF], [0, 0]),
-        (640, 480) => (0xE3, [0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0x0B, 0x3E, 0x00, 0x40, 0, 0, 0, 0, 0, 0, 0xEA, 0x8C, 0xDF, 0x50, 0x00, 0xE7, 0x04, 0xE3, 0xFF], [0, 0]),
+        (640, 400) => (
+            0x63,
+            [
+                0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0xBF, 0x1F, 0x00, 0x40, 0, 0, 0, 0, 0, 0, 0x9C,
+                0x8E, 0x8F, 0x50, 0x00, 0x96, 0xB9, 0xE3, 0xFF,
+            ],
+            [0, 0],
+        ),
+        (640, 480) => (
+            0xE3,
+            [
+                0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0x0B, 0x3E, 0x00, 0x40, 0, 0, 0, 0, 0, 0, 0xEA,
+                0x8C, 0xDF, 0x50, 0x00, 0xE7, 0x04, 0xE3, 0xFF,
+            ],
+            [0, 0],
+        ),
         // 40 MHz: SR12 = 2A, SR13 = 41
-        (800, 600) => (0x2F, [0x7F, 0x63, 0x64, 0x83, 0x69, 0x19, 0x72, 0xF0, 0x00, 0x60, 0, 0, 0, 0, 0, 0, 0x59, 0x0D, 0x57, 0x64, 0x00, 0x58, 0x73, 0xE3, 0xFF], [0x2A, 0x41]),
+        (800, 600) => (
+            0x2F,
+            [
+                0x7F, 0x63, 0x64, 0x83, 0x69, 0x19, 0x72, 0xF0, 0x00, 0x60, 0, 0, 0, 0, 0, 0, 0x59,
+                0x0D, 0x57, 0x64, 0x00, 0x58, 0x73, 0xE3, 0xFF,
+            ],
+            [0x2A, 0x41],
+        ),
         // 65 MHz: SR12 = 29, SR13 = 62
-        _ => (0xEF, [0xA3, 0x7F, 0x80, 0x87, 0x83, 0x94, 0x24, 0xFD, 0x00, 0x60, 0, 0, 0, 0, 0, 0, 0x03, 0x09, 0xFF, 0x80, 0x00, 0x00, 0x25, 0xE3, 0xFF], [0x29, 0x62]),
+        _ => (
+            0xEF,
+            [
+                0xA3, 0x7F, 0x80, 0x87, 0x83, 0x94, 0x24, 0xFD, 0x00, 0x60, 0, 0, 0, 0, 0, 0, 0x03,
+                0x09, 0xFF, 0x80, 0x00, 0x00, 0x25, 0xE3, 0xFF,
+            ],
+            [0x29, 0x62],
+        ),
     }
 }
 
@@ -374,7 +637,14 @@ pub struct VideoState {
 
 impl Default for VideoState {
     fn default() -> Self {
-        VideoState { vesa: 0, scanlines: 2, pal_load: true, grey: false, cursor_emul: true, calls: 0 }
+        VideoState {
+            vesa: 0,
+            scanlines: 2,
+            pal_load: true,
+            grey: false,
+            cursor_emul: true,
+            calls: 0,
+        }
     }
 }
 
@@ -402,13 +672,20 @@ fn param_entry(m: &StdMode) -> [u8; 64] {
 pub fn install_rom(v: &mut [u8]) {
     // INT 10h entry and VESA window function (far call)
     put(v, OFF_INT10, &[0xFB, 0xE6, 0xE7, 0xEB, 0x01, 0x10, 0xCF]);
-    put(v, OFF_VESA_WIN, &[0xE6, 0xE7, 0xEB, 0x01, SVC_VESA_WIN, 0xCB]);
+    put(
+        v,
+        OFF_VESA_WIN,
+        &[0xE6, 0xE7, 0xEB, 0x01, SVC_VESA_WIN, 0xCB],
+    );
     put(v, OFF_REPLAY, &REPLAY_CODE);
     // parameter tables in the IBM VGA order: 00-07 modes 0-7, 08-0C unused,
     // 0D-0E modes D-E, 0F-10 modes F/10 (64 KB), 11-12 modes F/10 (256 KB),
     // 13-14 text 350 lines, 15-17 text 400 lines (0/1, 2/3, 7),
     // 18-1A modes 11-13. Windows' 386 display driver reads these.
-    let order: [u8; 29] = [0, 1, 2, 3, 4, 5, 6, 7, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0D, 0x0E, 0x0F, 0x10, 0x0F, 0x10, 1, 3, 1, 3, 7, 0x11, 0x12, 0x13, 0xFF, 0xFF];
+    let order: [u8; 29] = [
+        0, 1, 2, 3, 4, 5, 6, 7, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0D, 0x0E, 0x0F, 0x10, 0x0F, 0x10,
+        1, 3, 1, 3, 7, 0x11, 0x12, 0x13, 0xFF, 0xFF,
+    ];
     for (i, &m) in order.iter().enumerate() {
         if let Some(sm) = std_mode(m) {
             put(v, OFF_PARAMS + i as u16 * 64, &param_entry(sm));
@@ -420,7 +697,13 @@ pub fn install_rom(v: &mut [u8]) {
     sp[2..4].copy_from_slice(&VROM_SEG.to_le_bytes());
     put(v, OFF_SAVE_PTR, &sp);
     // functionality table (INT 10h AH=1Bh)
-    put(v, OFF_FUNC_TABLE, &[0xFF, 0xE0, 0x0F, 0, 0, 0, 0, 0x07, 0x02, 0x08, 0xE7, 0x0C, 0, 0, 0, 0]);
+    put(
+        v,
+        OFF_FUNC_TABLE,
+        &[
+            0xFF, 0xE0, 0x0F, 0, 0, 0, 0, 0x07, 0x02, 0x08, 0xE7, 0x0C, 0, 0, 0, 0,
+        ],
+    );
     put(v, OFF_OEM, b"PC-5x86 Trio SVGA\0");
     put(v, OFF_VENDOR, b"PC-5x86 Project\0");
     put(v, OFF_PRODUCT, b"Trio 64 compatible\0");
@@ -435,14 +718,18 @@ pub fn install_rom(v: &mut [u8]) {
     put(v, OFF_FONT14, FONT14);
     put(v, OFF_FONT16, FONT16);
     // CGA video parameter table (INT 1Dh)
-    let vpt: [u8; 16] = [0x38, 0x28, 0x2D, 0x0A, 0x1F, 0x06, 0x19, 0x1C, 0x02, 0x07, 0x06, 0x07, 0, 0, 0, 0];
+    let vpt: [u8; 16] = [
+        0x38, 0x28, 0x2D, 0x0A, 0x1F, 0x06, 0x19, 0x1C, 0x02, 0x07, 0x06, 0x07, 0, 0, 0, 0,
+    ];
     put(v, OFF_VPT, &vpt);
 }
 
 // ------------------------------------------------------------ palettes
 
 fn ega_color(i: u8) -> [u8; 3] {
-    let c = |lo: u8, hi: u8| (if i & lo != 0 { 0x2A } else { 0 }) + (if i & hi != 0 { 0x15 } else { 0 });
+    let c = |lo: u8, hi: u8| {
+        (if i & lo != 0 { 0x2A } else { 0 }) + (if i & hi != 0 { 0x15 } else { 0 })
+    };
     [c(4, 0x20), c(2, 0x10), c(1, 0x08)]
 }
 
@@ -453,11 +740,15 @@ fn mono_color(i: u8) -> [u8; 3] {
 
 pub fn default_256() -> [[u8; 3]; 256] {
     let mut p = [[0u8; 3]; 256];
-    let cga = [0u8, 1, 2, 3, 4, 5, 0x14, 7, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F];
+    let cga = [
+        0u8, 1, 2, 3, 4, 5, 0x14, 7, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F,
+    ];
     for (i, &c) in cga.iter().enumerate() {
         p[i] = ega_color(c);
     }
-    let greys = [0u8, 5, 8, 11, 14, 17, 20, 24, 28, 32, 36, 40, 45, 50, 56, 63];
+    let greys = [
+        0u8, 5, 8, 11, 14, 17, 20, 24, 28, 32, 36, 40, 45, 50, 56, 63,
+    ];
     for (i, &g) in greys.iter().enumerate() {
         p[16 + i] = [g, g, g];
     }
@@ -543,7 +834,9 @@ fn program(bus: &mut Bus, misc: u8, seq: &[u8; 4], crtc: &[u8; 25], attr: &[u8; 
     v.seq[1] &= !0x20;
     v.dac_mask = 0xFF;
     // S3 extensions back to VGA compatibility
-    for r in [0x31usize, 0x35, 0x3A, 0x43, 0x50, 0x51, 0x5D, 0x5E, 0x67, 0x69, 0x6A] {
+    for r in [
+        0x31usize, 0x35, 0x3A, 0x43, 0x50, 0x51, 0x5D, 0x5E, 0x67, 0x69, 0x6A,
+    ] {
         v.crtc[r] = 0;
     }
     v.crtc[0x31] = 0x05 & 0; // no enhanced mapping
@@ -573,13 +866,25 @@ fn cur_mode(b: &Bios, c: &Cpu, bus: &mut Bus) -> Cur {
     if b.vid.vesa != 0
         && let Some(m) = vesa_mode(b.vid.vesa)
     {
-        return Cur { kind: m.kind(), w: m.w as u32, h: m.h as u32, pitch: m.pitch(), bpp: m.bpp };
+        return Cur {
+            kind: m.kind(),
+            w: m.w as u32,
+            h: m.h as u32,
+            pitch: m.pitch(),
+            bpp: m.bpp,
+        };
     }
     let mode = bda8(c, bus, 0x49) & 0x7F;
     match std_mode(mode) {
         Some(s) if s.kind == Kind::Text => {
             let cols = bda16(c, bus, 0x4A).max(1) as u32;
-            Cur { kind: Kind::Text, w: cols, h: bda8(c, bus, 0x84) as u32 + 1, pitch: cols * 2, bpp: 4 }
+            Cur {
+                kind: Kind::Text,
+                w: cols,
+                h: bda8(c, bus, 0x84) as u32 + 1,
+                pitch: cols * 2,
+                bpp: 4,
+            }
         }
         Some(s) => {
             let pitch = match s.kind {
@@ -587,9 +892,21 @@ fn cur_mode(b: &Bios, c: &Cpu, bus: &mut Bus) -> Cur {
                 Kind::Chain4 => 320,
                 _ => s.w as u32 / 8,
             };
-            Cur { kind: s.kind, w: s.w as u32, h: s.h as u32, pitch, bpp: 4 }
+            Cur {
+                kind: s.kind,
+                w: s.w as u32,
+                h: s.h as u32,
+                pitch,
+                bpp: 4,
+            }
         }
-        None => Cur { kind: Kind::Text, w: 80, h: 25, pitch: 160, bpp: 4 },
+        None => Cur {
+            kind: Kind::Text,
+            w: 80,
+            h: 25,
+            pitch: 160,
+            bpp: 4,
+        },
     }
 }
 
@@ -615,7 +932,11 @@ pub fn set_mode(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, al: u8) {
     let mut misc = sm.misc;
     let mut ch = sm.ch;
     if sm.kind == Kind::Text && b.vid.scanlines == 1 {
-        crtc = if sm.cols == 40 { C_TEXT40_350 } else { C_TEXT80_350 };
+        crtc = if sm.cols == 40 {
+            C_TEXT40_350
+        } else {
+            C_TEXT80_350
+        };
         misc = (misc & 0x3F) | 0x80;
         ch = 14;
     }
@@ -667,7 +988,13 @@ pub fn set_mode(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, al: u8) {
         Kind::Text => {
             let font: &[u8] = if ch == 14 { FONT14 } else { FONT16 };
             load_font(bus, font, ch as usize, 0, 256, 0);
-            set_vec(c, bus, 0x43, VROM_SEG, if ch == 14 { OFF_FONT14 } else { OFF_FONT16 });
+            set_vec(
+                c,
+                bus,
+                0x43,
+                VROM_SEG,
+                if ch == 14 { OFF_FONT14 } else { OFF_FONT16 },
+            );
         }
         _ => {
             let (o, _) = match sm.ch {
@@ -698,12 +1025,13 @@ pub fn set_mode(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, al: u8) {
     }
     if b.trace10 {
         eprintln!("int10: mode {mode:02X} set");
-
     }
 }
 
 fn set_vesa_mode(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, req: u16) -> bool {
-    let Some(m) = vesa_mode(req) else { return false };
+    let Some(m) = vesa_mode(req) else {
+        return false;
+    };
     let lfb = req & 0x4000 != 0;
     let no_clear = req & 0x8000 != 0;
     if lfb && m.bpp == 4 {
@@ -711,7 +1039,11 @@ fn set_vesa_mode(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, req: u16) -> bool {
     }
     let (misc, mut crtc, pll) = svga_timing(m.w, m.h);
     let planar = m.bpp == 4;
-    let off = if planar { m.w as u32 / 16 } else { m.pitch() / 8 };
+    let off = if planar {
+        m.w as u32 / 16
+    } else {
+        m.pitch() / 8
+    };
     crtc[0x13] = off as u8;
     let (seq, attr, gc) = if planar {
         ([0x01u8, 0x0F, 0x00, 0x06], A_EGA, G_PLANAR)
@@ -722,7 +1054,11 @@ fn set_vesa_mode(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, req: u16) -> bool {
         }
         a[16] = 0x41;
         a[18] = 0x0F;
-        ([0x01u8, 0x0F, 0x00, 0x0E], a, [0u8, 0, 0, 0, 0, 0x40, 0x05, 0x0F, 0xFF])
+        (
+            [0x01u8, 0x0F, 0x00, 0x0E],
+            a,
+            [0u8, 0, 0, 0, 0, 0x40, 0x05, 0x0F, 0xFF],
+        )
     };
     program(bus, misc, &seq, &crtc, &attr, &gc);
     let v = &mut bus.dev.vga;
@@ -816,7 +1152,12 @@ fn cursor(c: &Cpu, bus: &mut Bus, page: u8) -> (u32, u32) {
 }
 
 pub fn set_cursor(c: &Cpu, bus: &mut Bus, page: u8, row: u32, col: u32) {
-    set_bda16(c, bus, 0x50 + (page as u32 & 7) * 2, ((row as u16) << 8) | (col as u16 & 0xFF));
+    set_bda16(
+        c,
+        bus,
+        0x50 + (page as u32 & 7) * 2,
+        ((row as u16) << 8) | (col as u16 & 0xFF),
+    );
     if page == bda8(c, bus, 0x62) {
         let cols = bda16(c, bus, 0x4A) as u32;
         let start = bda16(c, bus, 0x4E) as u32 / 2;
@@ -843,7 +1184,11 @@ fn load_font(bus: &mut Bus, src: &[u8], height: usize, first: usize, count: usiz
             break;
         }
         for r in 0..32 {
-            let byte = if r < height { src.get(i * height + r).copied().unwrap_or(0) } else { 0 };
+            let byte = if r < height {
+                src.get(i * height + r).copied().unwrap_or(0)
+            } else {
+                0
+            };
             v.vram[((base + ch * 32 + r) << 2) | 2] = byte;
         }
     }
@@ -885,10 +1230,20 @@ fn pix_set(cur: &Cur, bus: &mut Bus, page_base: u32, x: u32, y: u32, color: u8) 
         Kind::Cga4 | Kind::Cga2 => {
             let (a, shift, mask, val) = if cur.kind == Kind::Cga4 {
                 let s = 6 - 2 * (x & 3);
-                ((y & 1) * 0x2000 + (y >> 1) * 80 + x / 4, s, 3u8 << s, (color & 3) << s)
+                (
+                    (y & 1) * 0x2000 + (y >> 1) * 80 + x / 4,
+                    s,
+                    3u8 << s,
+                    (color & 3) << s,
+                )
             } else {
                 let s = 7 - (x & 7);
-                ((y & 1) * 0x2000 + (y >> 1) * 80 + x / 8, s, 1u8 << s, (color & 1) << s)
+                (
+                    (y & 1) * 0x2000 + (y >> 1) * 80 + x / 8,
+                    s,
+                    1u8 << s,
+                    (color & 1) << s,
+                )
             };
             let _ = shift;
             let addr = 0xB8000 + a;
@@ -918,12 +1273,20 @@ fn pix_set(cur: &Cur, bus: &mut Bus, page_base: u32, x: u32, y: u32, color: u8) 
             let a = (y * 320 + x) as usize;
             let i = ((a & !3) << 2) | (a & 3);
             let v = &mut bus.dev.vga;
-            v.vram[i] = if xor { v.vram[i] ^ (color & 0x7F) } else { color };
+            v.vram[i] = if xor {
+                v.vram[i] ^ (color & 0x7F)
+            } else {
+                color
+            };
         }
         Kind::Lin8 => {
             let i = (page_base + y * cur.pitch + x) as usize & (crate::dev::vga::VRAM_SIZE - 1);
             let v = &mut bus.dev.vga;
-            v.vram[i] = if xor { v.vram[i] ^ (color & 0x7F) } else { color };
+            v.vram[i] = if xor {
+                v.vram[i] ^ (color & 0x7F)
+            } else {
+                color
+            };
         }
         Kind::Lin16 => {
             let i = (page_base + y * cur.pitch + x * 2) as usize & (crate::dev::vga::VRAM_SIZE - 2);
@@ -933,7 +1296,11 @@ fn pix_set(cur: &Cur, bus: &mut Bus, page_base: u32, x: u32, y: u32, color: u8) 
             } else {
                 let p = v.pal[color as usize & 0x7F];
                 let (r, g, bb) = (p[0] as u16 >> 1, p[1] as u16, p[2] as u16 >> 1);
-                if cur.bpp == 15 { r << 10 | (g >> 1) << 5 | bb } else { r << 11 | g << 5 | bb }
+                if cur.bpp == 15 {
+                    r << 10 | (g >> 1) << 5 | bb
+                } else {
+                    r << 11 | g << 5 | bb
+                }
             };
             let old = u16::from_le_bytes([v.vram[i], v.vram[i + 1]]);
             let n = if xor { old ^ c16 } else { c16 };
@@ -972,7 +1339,10 @@ fn pix_get(cur: &Cur, bus: &mut Bus, page_base: u32, x: u32, y: u32) -> u8 {
             let a = (y * 320 + x) as usize;
             bus.dev.vga.vram[((a & !3) << 2) | (a & 3)]
         }
-        Kind::Lin8 => bus.dev.vga.vram[(page_base + y * cur.pitch + x) as usize & (crate::dev::vga::VRAM_SIZE - 1)],
+        Kind::Lin8 => {
+            bus.dev.vga.vram
+                [(page_base + y * cur.pitch + x) as usize & (crate::dev::vga::VRAM_SIZE - 1)]
+        }
     }
 }
 
@@ -996,13 +1366,26 @@ fn glyph_row(c: &Cpu, bus: &mut Bus, ch: u8, r: u32, h: u32, cga: bool) -> u8 {
     // EGA/VGA modes take all 256 characters from INT 43h
     if cga && ch >= 128 {
         let (s, o) = get_vec(c, bus, 0x1F);
-        return rd8(c, bus, ((s as u32) << 4) + o as u32 + (ch as u32 - 128) * 8 + r);
+        return rd8(
+            c,
+            bus,
+            ((s as u32) << 4) + o as u32 + (ch as u32 - 128) * 8 + r,
+        );
     }
     let (s, o) = get_vec(c, bus, 0x43);
     rd8(c, bus, ((s as u32) << 4) + o as u32 + ch as u32 * h + r)
 }
 
-fn write_char(b: &mut Bios, c: &Cpu, bus: &mut Bus, page: u8, row: u32, col: u32, ch: u8, attr: Option<u8>) {
+fn write_char(
+    b: &mut Bios,
+    c: &Cpu,
+    bus: &mut Bus,
+    page: u8,
+    row: u32,
+    col: u32,
+    ch: u8,
+    attr: Option<u8>,
+) {
     let cur = cur_mode(b, c, bus);
     if cur.kind == Kind::Text {
         let o = text_addr(c, bus, page, row, col);
@@ -1020,9 +1403,20 @@ fn write_char(b: &mut Bios, c: &Cpu, bus: &mut Bus, page: u8, row: u32, col: u32
     let (x0, y0) = (col * 8, row * h);
     // background for 256-colour modes is colour 0; planar modes use the
     // attribute as foreground over a cleared cell unless XOR is requested
-    let bg = if cur.kind == Kind::Chain4 || cur.kind == Kind::Lin8 || cur.kind == Kind::Lin16 { 0 } else { 0 };
+    let bg = if cur.kind == Kind::Chain4 || cur.kind == Kind::Lin8 || cur.kind == Kind::Lin16 {
+        0
+    } else {
+        0
+    };
     for r in 0..h {
-        let bits = glyph_row(c, bus, ch, r, h, matches!(cur.kind, Kind::Cga2 | Kind::Cga4));
+        let bits = glyph_row(
+            c,
+            bus,
+            ch,
+            r,
+            h,
+            matches!(cur.kind, Kind::Cga2 | Kind::Cga4),
+        );
         for x in 0..8 {
             let on = bits & (0x80 >> x) != 0;
             if color & 0x80 != 0 && cur.kind != Kind::Chain4 && cur.kind != Kind::Lin8 {
@@ -1030,7 +1424,23 @@ fn write_char(b: &mut Bios, c: &Cpu, bus: &mut Bus, page: u8, row: u32, col: u32
                     pix_set(&cur, bus, base, x0 + x, y0 + r, color);
                 }
             } else {
-                pix_set(&cur, bus, base, x0 + x, y0 + r, if on { color & if cur.kind == Kind::Chain4 || cur.kind == Kind::Lin8 { 0xFF } else { 0x7F } } else { bg });
+                pix_set(
+                    &cur,
+                    bus,
+                    base,
+                    x0 + x,
+                    y0 + r,
+                    if on {
+                        color
+                            & if cur.kind == Kind::Chain4 || cur.kind == Kind::Lin8 {
+                                0xFF
+                            } else {
+                                0x7F
+                            }
+                    } else {
+                        bg
+                    },
+                );
             }
         }
     }
@@ -1065,7 +1475,18 @@ fn read_char(b: &Bios, c: &Cpu, bus: &mut Bus, page: u8, row: u32, col: u32) -> 
     0
 }
 
-fn scroll(b: &mut Bios, c: &Cpu, bus: &mut Bus, up: bool, lines: u32, attr: u8, r1: u32, c1: u32, r2: u32, c2: u32) {
+fn scroll(
+    b: &mut Bios,
+    c: &Cpu,
+    bus: &mut Bus,
+    up: bool,
+    lines: u32,
+    attr: u8,
+    r1: u32,
+    c1: u32,
+    r2: u32,
+    c2: u32,
+) {
     let cur = cur_mode(b, c, bus);
     let rows = bda8(c, bus, 0x84) as u32 + 1;
     let cols = bda16(c, bus, 0x4A) as u32;
@@ -1075,11 +1496,21 @@ fn scroll(b: &mut Bios, c: &Cpu, bus: &mut Bus, up: bool, lines: u32, attr: u8, 
         return;
     }
     let height = r2 - r1 + 1;
-    let n = if lines == 0 || lines > height { height } else { lines };
+    let n = if lines == 0 || lines > height {
+        height
+    } else {
+        lines
+    };
     if cur.kind == Kind::Text {
         let page = bda8(c, bus, 0x62);
-        let addr = |c: &Cpu, bus: &mut Bus, r: u32, col: u32| text_mem_index(text_addr(c, bus, page, r, col));
-        let rows_iter: Vec<u32> = if up { (r1..=r2).collect() } else { (r1..=r2).rev().collect() };
+        let addr = |c: &Cpu, bus: &mut Bus, r: u32, col: u32| {
+            text_mem_index(text_addr(c, bus, page, r, col))
+        };
+        let rows_iter: Vec<u32> = if up {
+            (r1..=r2).collect()
+        } else {
+            (r1..=r2).rev().collect()
+        };
         for &r in rows_iter.iter() {
             let src = if up { r + n } else { r.wrapping_sub(n) };
             let inside = if up { src <= r2 } else { r >= r1 + n };
@@ -1104,9 +1535,17 @@ fn scroll(b: &mut Bios, c: &Cpu, bus: &mut Bus, up: bool, lines: u32, attr: u8, 
     let base = page_base(&cur, c, bus);
     let (x0, x1) = (c1 * 8, ((c2 + 1) * 8).min(cur.w));
     let (y0, y1) = (r1 * h, ((r2 + 1) * h).min(cur.h));
-    let fill = if matches!(cur.kind, Kind::Chain4 | Kind::Lin8 | Kind::Lin16) { attr } else { attr & 0x7F };
+    let fill = if matches!(cur.kind, Kind::Chain4 | Kind::Lin8 | Kind::Lin16) {
+        attr
+    } else {
+        attr & 0x7F
+    };
     let dy = n * h;
-    let ys: Vec<u32> = if up { (y0..y1).collect() } else { (y0..y1).rev().collect() };
+    let ys: Vec<u32> = if up {
+        (y0..y1).collect()
+    } else {
+        (y0..y1).rev().collect()
+    };
     // fast path for planar/linear full-width rows
     for &y in ys.iter() {
         let src = if up { y + dy } else { y.wrapping_sub(dy) };
@@ -1132,8 +1571,23 @@ fn scroll(b: &mut Bios, c: &Cpu, bus: &mut Bus, up: bool, lines: u32, attr: u8, 
             }
             _ => {
                 for x in x0..x1 {
-                    let px = if inside { pix_get(&cur, bus, base, x, src) } else { fill };
-                    pix_set(&cur, bus, base, x, y, px & if cur.kind == Kind::Chain4 || cur.kind == Kind::Lin8 { 0xFF } else { 0x7F });
+                    let px = if inside {
+                        pix_get(&cur, bus, base, x, src)
+                    } else {
+                        fill
+                    };
+                    pix_set(
+                        &cur,
+                        bus,
+                        base,
+                        x,
+                        y,
+                        px & if cur.kind == Kind::Chain4 || cur.kind == Kind::Lin8 {
+                            0xFF
+                        } else {
+                            0x7F
+                        },
+                    );
                 }
             }
         }
@@ -1153,7 +1607,11 @@ pub fn teletype(b: &mut Bios, c: &Cpu, bus: &mut Bus, ch: u8, attr: Option<u8>, 
         13 => col = 0,
         _ => {
             let text = is_text(b, c, bus);
-            let a = if text { attr } else { Some(attr.unwrap_or(0x0F)) };
+            let a = if text {
+                attr
+            } else {
+                Some(attr.unwrap_or(0x0F))
+            };
             write_char(b, c, bus, page, row, col, ch, a);
             col += 1;
             if col >= cols {
@@ -1185,7 +1643,15 @@ pub fn print(b: &mut Bios, c: &Cpu, bus: &mut Bus, s: &str, attr: u8) {
 }
 
 /// Write a string at a position without moving the cursor.
-pub fn put_text(b: &mut Bios, c: &Cpu, bus: &mut Bus, row: u32, col: u32, s: impl AsRef<[u8]>, attr: u8) {
+pub fn put_text(
+    b: &mut Bios,
+    c: &Cpu,
+    bus: &mut Bus,
+    row: u32,
+    col: u32,
+    s: impl AsRef<[u8]>,
+    attr: u8,
+) {
     let cols = bda16(c, bus, 0x4A) as u32;
     for (i, &ch) in s.as_ref().iter().enumerate() {
         let x = col + i as u32;
@@ -1196,7 +1662,16 @@ pub fn put_text(b: &mut Bios, c: &Cpu, bus: &mut Bus, row: u32, col: u32, s: imp
     }
 }
 
-pub fn fill_rect(b: &mut Bios, c: &Cpu, bus: &mut Bus, r1: u32, c1: u32, r2: u32, c2: u32, attr: u8) {
+pub fn fill_rect(
+    b: &mut Bios,
+    c: &Cpu,
+    bus: &mut Bus,
+    r1: u32,
+    c1: u32,
+    r2: u32,
+    c2: u32,
+    attr: u8,
+) {
     scroll(b, c, bus, true, 0, attr, r1, c1, r2, c2);
 }
 
@@ -1214,7 +1689,15 @@ pub fn int10(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64) {
     let f = ah(c);
     b.vid.calls += 1;
     if b.trace10 && f != 0x0E {
-        eprintln!("int10: AX={:04X} BX={:04X} CX={:04X} DX={:04X} ES={:04X} BP={:04X}", ax(c), bx(c), cx(c), dx(c), c.seg[ES].sel, c.r[EBP] as u16);
+        eprintln!(
+            "int10: AX={:04X} BX={:04X} CX={:04X} DX={:04X} ES={:04X} BP={:04X}",
+            ax(c),
+            bx(c),
+            cx(c),
+            dx(c),
+            c.seg[ES].sel,
+            c.r[EBP] as u16
+        );
         // debugging aid: PC5X86_TRACE_AFTER=AX:BX:steps traces the CPU after that call
         if let Ok(spec) = std::env::var("PC5X86_TRACE_AFTER") {
             let p: Vec<&str> = spec.split(':').collect();
@@ -1243,7 +1726,17 @@ pub fn int10(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64) {
                 c.eip = OFF_REPLAY as u32;
             }
             let m = al(c) & 0x7F;
-            set_lo(c, EAX, if m <= 7 && m != 6 { 0x30 } else if m == 6 { 0x3F } else { 0x20 });
+            set_lo(
+                c,
+                EAX,
+                if m <= 7 && m != 6 {
+                    0x30
+                } else if m == 6 {
+                    0x3F
+                } else {
+                    0x20
+                },
+            );
         }
         0x01 => {
             let (s, e) = (ch(c), cl(c));
@@ -1334,17 +1827,29 @@ pub fn int10(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64) {
         }
         0x0C => {
             let cur = cur_mode(b, c, bus);
-            let base = if matches!(cur.kind, Kind::Planar) { bh(c) as u32 * bda16(c, bus, 0x4C) as u32 } else { 0 };
+            let base = if matches!(cur.kind, Kind::Planar) {
+                bh(c) as u32 * bda16(c, bus, 0x4C) as u32
+            } else {
+                0
+            };
             pix_set(&cur, bus, base, cx(c) as u32, dx(c) as u32, al(c));
         }
         0x0D => {
             let cur = cur_mode(b, c, bus);
-            let base = if matches!(cur.kind, Kind::Planar) { bh(c) as u32 * bda16(c, bus, 0x4C) as u32 } else { 0 };
+            let base = if matches!(cur.kind, Kind::Planar) {
+                bh(c) as u32 * bda16(c, bus, 0x4C) as u32
+            } else {
+                0
+            };
             let v = pix_get(&cur, bus, base, cx(c) as u32, dx(c) as u32);
             set_lo(c, EAX, v);
         }
         0x0E => {
-            let a = if is_text(b, c, bus) { None } else { Some(bl(c)) };
+            let a = if is_text(b, c, bus) {
+                None
+            } else {
+                Some(bl(c))
+            };
             teletype(b, c, bus, al(c), a, now);
         }
         0x0F => {
@@ -1617,7 +2122,11 @@ fn int10_font(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
                 3 => 43,
                 _ => 25,
             };
-            let rows = if bl(c) == 2 && h > 0 { (cur_mode(b, c, bus).h / h as u32) as u8 } else { rows };
+            let rows = if bl(c) == 2 && h > 0 {
+                (cur_mode(b, c, bus).h / h as u32) as u8
+            } else {
+                rows
+            };
             set_bda8(c, bus, 0x84, rows.saturating_sub(1));
         }
         0x30 => {
@@ -1695,7 +2204,12 @@ fn vbe_fail(c: &mut Cpu) {
 fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
     let f = al(c);
     if b.trace10 {
-        eprintln!("vbe: 4F{f:02X} BX={:04X} CX={:04X} DX={:04X}", bx(c), cx(c), dx(c));
+        eprintln!(
+            "vbe: 4F{f:02X} BX={:04X} CX={:04X} DX={:04X}",
+            bx(c),
+            cx(c),
+            dx(c)
+        );
     }
     match f {
         0x00 => {
@@ -1720,7 +2234,9 @@ fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
             vbe_ok(c);
         }
         0x01 => {
-            let Some(m) = vesa_mode(cx(c)) else { return vbe_fail(c) };
+            let Some(m) = vesa_mode(cx(c)) else {
+                return vbe_fail(c);
+            };
             let a = seg_lin(c, ES, c.r[EDI] & 0xFFFF);
             let mut blk = [0u8; 256];
             let lfb = m.bpp != 4;
@@ -1746,7 +2262,11 @@ fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
                 _ => 6,
             };
             blk[28] = 0;
-            let size = if m.bpp == 4 { m.pitch() * m.h as u32 * 4 } else { m.pitch() * m.h as u32 };
+            let size = if m.bpp == 4 {
+                m.pitch() * m.h as u32 * 4
+            } else {
+                m.pitch() * m.h as u32
+            };
             blk[29] = ((crate::dev::vga::VRAM_SIZE as u32 / size.max(1)).clamp(1, 256) - 1) as u8;
             blk[30] = 1;
             match m.bpp {
@@ -1766,7 +2286,12 @@ fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
             let req = bx(c);
             let mode = req & 0x1FF;
             if mode < 0x100 && mode != 0x6A {
-                set_mode(b, c, bus, (mode as u8) | if req & 0x8000 != 0 { 0x80 } else { 0 });
+                set_mode(
+                    b,
+                    c,
+                    bus,
+                    (mode as u8) | if req & 0x8000 != 0 { 0x80 } else { 0 },
+                );
                 vbe_ok(c);
             } else if set_vesa_mode(b, c, bus, req) {
                 vbe_ok(c);
@@ -1779,7 +2304,11 @@ fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
             }
         }
         0x03 => {
-            let m = if b.vid.vesa != 0 { b.vid.vesa } else { bda8(c, bus, 0x49) as u16 };
+            let m = if b.vid.vesa != 0 {
+                b.vid.vesa
+            } else {
+                bda8(c, bus, 0x49) as u16
+            };
             set16(c, EBX, m);
             vbe_ok(c);
         }
@@ -1795,11 +2324,17 @@ fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
             vesa_window(b, c, bus);
         }
         0x06 => {
-            let Some(m) = vesa_mode(b.vid.vesa) else { return vbe_fail(c) };
+            let Some(m) = vesa_mode(b.vid.vesa) else {
+                return vbe_fail(c);
+            };
             let bpp_bytes = if m.bpp == 4 { 1 } else { m.bytes_pp() };
             match bl(c) {
                 0 | 2 => {
-                    let mut pitch = if bl(c) == 0 { cx(c) as u32 * bpp_bytes } else { cx(c) as u32 };
+                    let mut pitch = if bl(c) == 0 {
+                        cx(c) as u32 * bpp_bytes
+                    } else {
+                        cx(c) as u32
+                    };
                     if m.bpp == 4 && bl(c) == 0 {
                         pitch = cx(c) as u32 / 8;
                     }
@@ -1814,21 +2349,35 @@ fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
             let off = v.crtc[0x13] as u32 | ((v.crtc[0x51] as u32 >> 4) & 3) << 8;
             let pitch = if m.bpp == 4 { off * 2 } else { off * 8 };
             set16(c, EBX, pitch as u16);
-            let px = if m.bpp == 4 { pitch * 8 } else { pitch / bpp_bytes };
+            let px = if m.bpp == 4 {
+                pitch * 8
+            } else {
+                pitch / bpp_bytes
+            };
             set16(c, ECX, px as u16);
-            let lines = if m.bpp == 4 { crate::dev::vga::VRAM_SIZE as u32 / 4 / pitch.max(1) } else { crate::dev::vga::VRAM_SIZE as u32 / pitch.max(1) };
+            let lines = if m.bpp == 4 {
+                crate::dev::vga::VRAM_SIZE as u32 / 4 / pitch.max(1)
+            } else {
+                crate::dev::vga::VRAM_SIZE as u32 / pitch.max(1)
+            };
             set16(c, EDX, lines.min(0xFFFF) as u16);
             vbe_ok(c);
         }
         0x07 => {
-            let Some(m) = vesa_mode(b.vid.vesa) else { return vbe_fail(c) };
+            let Some(m) = vesa_mode(b.vid.vesa) else {
+                return vbe_fail(c);
+            };
             let v = &mut bus.dev.vga;
             let off = v.crtc[0x13] as u32 | ((v.crtc[0x51] as u32 >> 4) & 3) << 8;
             let pitch = if m.bpp == 4 { off * 2 } else { off * 8 };
             match bl(c) & 0x7F {
                 0 => {
                     let (x, y) = (cx(c) as u32, dx(c) as u32);
-                    let byte = if m.bpp == 4 { y * pitch + x / 8 } else { y * pitch + x * m.bytes_pp() };
+                    let byte = if m.bpp == 4 {
+                        y * pitch + x / 8
+                    } else {
+                        y * pitch + x * m.bytes_pp()
+                    };
                     let start = if m.bpp == 4 { byte } else { byte / 4 };
                     v.crtc[0x0C] = (start >> 8) as u8;
                     v.crtc[0x0D] = start as u8;
@@ -1839,10 +2388,13 @@ fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
                     vbe_ok(c);
                 }
                 1 => {
-                    let start = (v.crtc[0x0C] as u32) << 8 | v.crtc[0x0D] as u32 | (v.crtc[0x69] as u32 & 0x1F) << 16;
+                    let start = (v.crtc[0x0C] as u32) << 8
+                        | v.crtc[0x0D] as u32
+                        | (v.crtc[0x69] as u32 & 0x1F) << 16;
                     let byte = if m.bpp == 4 { start } else { start * 4 };
                     let y = byte / pitch.max(1);
-                    let x = (byte % pitch.max(1)) / if m.bpp == 4 { 1 } else { m.bytes_pp() } * if m.bpp == 4 { 8 } else { 1 };
+                    let x = (byte % pitch.max(1)) / if m.bpp == 4 { 1 } else { m.bytes_pp() }
+                        * if m.bpp == 4 { 8 } else { 1 };
                     set16(c, EBX, 0);
                     set16(c, ECX, x as u16);
                     set16(c, EDX, y as u16);
@@ -1941,7 +2493,11 @@ fn vesa_window(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
             v.crtc[0x31] |= 1;
         }
     } else {
-        let bank = if v.crtc[0x6A] != 0 { v.crtc[0x6A] & 0x3F } else { (v.crtc[0x35] & 0x0F) | ((v.crtc[0x51] >> 2) & 3) << 4 };
+        let bank = if v.crtc[0x6A] != 0 {
+            v.crtc[0x6A] & 0x3F
+        } else {
+            (v.crtc[0x35] & 0x0F) | ((v.crtc[0x51] >> 2) & 3) << 4
+        };
         set16(c, EDX, bank as u16);
     }
     vbe_ok(c);

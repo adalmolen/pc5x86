@@ -219,11 +219,22 @@ impl Kbc {
         }
         // mouse stream reports
         let m = &mut self.mouse;
-        if m.enabled && !m.remote && !m.wrap && now >= m.next_report && (m.dx != 0 || m.dy != 0 || m.buttons != m.sent_buttons) && self.aux_queue.len() < 30 {
+        if m.enabled
+            && !m.remote
+            && !m.wrap
+            && now >= m.next_report
+            && (m.dx != 0 || m.dy != 0 || m.buttons != m.sent_buttons)
+            && self.aux_queue.len() < 30
+        {
             m.next_report = now + 1_000_000_000 / m.rate.max(10) as u64;
             let p = m.packet();
             if trace_kbc() {
-                eprintln!("kbc: mouse packet {:02X?} cmd byte {:02X} obf {:?}", p, self.cmd_byte, self.obf.map(|o| o.0));
+                eprintln!(
+                    "kbc: mouse packet {:02X?} cmd byte {:02X} obf {:?}",
+                    p,
+                    self.cmd_byte,
+                    self.obf.map(|o| o.0)
+                );
             }
             self.aux_queue.extend(p);
         }
@@ -315,7 +326,10 @@ impl Kbc {
     /// Host mouse motion in mouse counts (x right, y up) and buttons.
     pub fn mouse_motion(&mut self, dx: i32, dy: i32, buttons: u8) {
         if trace_kbc() {
-            eprintln!("kbc: motion {dx},{dy} enabled={} remote={} wrap={} rate={}", self.mouse.enabled, self.mouse.remote, self.mouse.wrap, self.mouse.rate);
+            eprintln!(
+                "kbc: motion {dx},{dy} enabled={} remote={} wrap={} rate={}",
+                self.mouse.enabled, self.mouse.remote, self.mouse.wrap, self.mouse.rate
+            );
         }
         let m = &mut self.mouse;
         m.dx = (m.dx + dx).clamp(-2000, 2000);
@@ -538,7 +552,12 @@ impl Kbc {
                 self.aux_reply(0xFA);
             }
             0xE9 => {
-                let st = (m.remote as u8) << 6 | (m.enabled as u8) << 5 | (m.scaling21 as u8) << 4 | (m.buttons & 1) << 2 | (m.buttons & 4) >> 1 | (m.buttons & 2) >> 1;
+                let st = (m.remote as u8) << 6
+                    | (m.enabled as u8) << 5
+                    | (m.scaling21 as u8) << 4
+                    | (m.buttons & 1) << 2
+                    | (m.buttons & 4) >> 1
+                    | (m.buttons & 2) >> 1;
                 let (res, rate) = (m.resolution, m.rate as u8);
                 self.aux_reply(0xFA);
                 self.aux_reply(st);

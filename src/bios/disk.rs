@@ -46,7 +46,11 @@ fn emul_geometry(media: u8) -> (u32, u32, u32) {
 pub fn bios_geometry(a: &AtaDisk) -> (u32, u32, u32) {
     let total = a.cyls * a.heads * a.spt;
     let spt = a.spt.max(1);
-    let heads = if a.heads == 16 { crate::hostfs::bios_heads(total) } else { a.heads };
+    let heads = if a.heads == 16 {
+        crate::hostfs::bios_heads(total)
+    } else {
+        a.heads
+    };
     let cyls = (total / (heads * spt)).clamp(1, 1024);
     (cyls, heads, spt)
 }
@@ -123,10 +127,23 @@ fn pace(b: &mut Bios, c: &mut Cpu, n: u8, now: u64) -> Pace {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn floppy_time(b: &mut Bios, c: &Cpu, bus: &mut Bus, unit: usize, cyl: u32, sector: u32, count: u32, write: bool) -> u64 {
+fn floppy_time(
+    b: &mut Bios,
+    c: &Cpu,
+    bus: &mut Bus,
+    unit: usize,
+    cyl: u32,
+    sector: u32,
+    count: u32,
+    write: bool,
+) -> u64 {
     let dist = (cyl as i64 - b.disk.last_cyl[unit] as i64).unsigned_abs() as u32;
     b.disk.last_cyl[unit] = cyl;
-    let spt = bus.dev.floppy[unit].as_ref().map(|d| d.spt).unwrap_or(18).max(1);
+    let spt = bus.dev.floppy[unit]
+        .as_ref()
+        .map(|d| d.spt)
+        .unwrap_or(18)
+        .max(1);
     let motor_on = bda8(c, bus, 0x3F) & (1 << unit) != 0;
     let mo = (bda8(c, bus, 0x3F) & 0xF0) | (1 << unit) | if write { 0x80 } else { 0 };
     set_bda8(c, bus, 0x3F, mo);
@@ -187,8 +204,12 @@ fn hdd_time(b: &mut Bios, bus: &mut Bus, unit: usize, lba: u32, count: u32) -> u
 // ------------------------------------------------------------ CD access
 
 fn cd_read(bus: &mut Bus, sector: u32, buf: &mut [u8]) -> bool {
-    let Some(cd) = bus.dev.ide[1].cdrom() else { return false };
-    let Some(img) = cd.image.as_mut() else { return false };
+    let Some(cd) = bus.dev.ide[1].cdrom() else {
+        return false;
+    };
+    let Some(img) = cd.image.as_mut() else {
+        return false;
+    };
     let mut s = [0u8; 2048];
     for (i, chunk) in buf.chunks_mut(2048).enumerate() {
         if !img.read_data(sector + i as u32, &mut s) {
@@ -238,7 +259,14 @@ pub fn int13(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8) {
     let drive = dl(c);
     let trace = b.trace13;
     if trace {
-        eprintln!("int13 AX={:04X} BX={:04X} CX={:04X} DX={:04X} ES={:04X}", ax(c), bx(c), cx(c), dx(c), c.seg[ES].sel);
+        eprintln!(
+            "int13 AX={:04X} BX={:04X} CX={:04X} DX={:04X} ES={:04X}",
+            ax(c),
+            bx(c),
+            cx(c),
+            dx(c),
+            c.seg[ES].sel
+        );
     }
     // El Torito services work for any drive number
     if f == 0x4B {
@@ -276,14 +304,28 @@ pub fn int13(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8) {
         }
         return floppy(b, c, bus, now, n, drive as usize, trace, drive);
     }
-    if drive == CD_DRIVE || b.disk.cd_emul.map(|e| e.media == 0 && e.drive == drive).unwrap_or(false) {
+    if drive == CD_DRIVE
+        || b.disk
+            .cd_emul
+            .map(|e| e.media == 0 && e.drive == drive)
+            .unwrap_or(false)
+    {
         return cdrom(b, c, bus, trace);
     }
     hard_disk(b, c, bus, now, n, trace);
 }
 
 #[allow(clippy::too_many_arguments)]
-fn floppy(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8, unit: usize, trace: bool, bios_drive: u8) {
+fn floppy(
+    b: &mut Bios,
+    c: &mut Cpu,
+    bus: &mut Bus,
+    now: u64,
+    n: u8,
+    unit: usize,
+    trace: bool,
+    bios_drive: u8,
+) {
     let f = ah(c);
     let drive = bios_drive;
     let present = bus.dev.floppy[unit].is_some();
@@ -311,7 +353,11 @@ fn floppy(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8, unit: usize
                 set_lo(c, EAX, 0);
                 return finish(c, bus, drive, 0x06, trace);
             }
-            let count = if f == 0x05 { bus.dev.floppy[unit].as_ref().map(|d| d.spt).unwrap_or(18) } else { al(c) as u32 };
+            let count = if f == 0x05 {
+                bus.dev.floppy[unit].as_ref().map(|d| d.spt).unwrap_or(18)
+            } else {
+                al(c) as u32
+            };
             let cyl = ch(c) as u32 | ((cl(c) as u32 & 0xC0) << 2);
             let sec = (cl(c) & 0x3F) as u32;
             let head = dh(c) as u32;
@@ -376,7 +422,15 @@ fn floppy(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8, unit: usize
             if st == 0 && n_ok < count {
                 st = 0x04;
             }
-            set_lo(c, EAX, if st == 0 || n_ok < count { n_ok as u8 } else { 0 });
+            set_lo(
+                c,
+                EAX,
+                if st == 0 || n_ok < count {
+                    n_ok as u8
+                } else {
+                    0
+                },
+            );
             finish(c, bus, drive, st, trace);
         }
         0x08 => {
@@ -384,7 +438,15 @@ fn floppy(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8, unit: usize
                 Some(d) if d.spt == 9 => (80u16, 2u16, 9u16),
                 _ => (80, 2, 18),
             };
-            let t = if bus.dev.floppy[unit].as_ref().map(|d| d.spt == 9).unwrap_or(false) { 3 } else { 4 };
+            let t = if bus.dev.floppy[unit]
+                .as_ref()
+                .map(|d| d.spt == 9)
+                .unwrap_or(false)
+            {
+                3
+            } else {
+                4
+            };
             set_lo(c, EBX, t);
             set16(c, ECX, ((cy - 1) << 8) | s);
             set16(c, EDX, ((h - 1) << 8) | 1);
@@ -413,7 +475,11 @@ fn floppy(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8, unit: usize
         0x18 => {
             c.set_sreg_real(ES, ROM_SEG);
             set16(c, EDI, OFF_FDPT);
-            if present { finish(c, bus, drive, 0, trace) } else { finish(c, bus, drive, 0x80, trace) }
+            if present {
+                finish(c, bus, drive, 0, trace)
+            } else {
+                finish(c, bus, drive, 0x80, trace)
+            }
         }
         _ => finish(c, bus, drive, 0x01, trace),
     }
@@ -584,7 +650,12 @@ fn hard_disk(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8, trace: b
                     set_lo(c, EAX, 0);
                     return finish(c, bus, drive, 0x04, trace);
                 }
-                ((cyl * heads + head) * spt + sec - 1, count, seg_lin(c, ES, bx(c) as u32), None)
+                (
+                    (cyl * heads + head) * spt + sec - 1,
+                    count,
+                    seg_lin(c, ES, bx(c) as u32),
+                    None,
+                )
             };
             if count == 0 && ext.is_none() {
                 return finish(c, bus, drive, 0x01, trace);
@@ -638,7 +709,15 @@ fn hard_disk(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8, trace: b
             }
             match ext {
                 Some(pk) => wr16(c, bus, pk + 2, if st == 0 { n_ok as u16 } else { 0 }),
-                None => set_lo(c, EAX, if st == 0 || n_ok < count { n_ok as u8 } else { 0 }),
+                None => set_lo(
+                    c,
+                    EAX,
+                    if st == 0 || n_ok < count {
+                        n_ok as u8
+                    } else {
+                        0
+                    },
+                ),
             }
             finish(c, bus, drive, st, trace);
         }
@@ -646,7 +725,11 @@ fn hard_disk(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8, trace: b
         0x08 => {
             let maxc = (cyls - 1).min(1023);
             let cnt = hdd_count(bus) as u16;
-            set16(c, ECX, (((maxc & 0xFF) as u16) << 8) | (((maxc >> 2) & 0xC0) as u16) | (spt as u16 & 0x3F));
+            set16(
+                c,
+                ECX,
+                (((maxc & 0xFF) as u16) << 8) | (((maxc >> 2) & 0xC0) as u16) | (spt as u16 & 0x3F),
+            );
             set16(c, EDX, (((heads - 1) as u16) << 8) | cnt);
             set_lo(c, EAX, 0);
             finish(c, bus, drive, 0, trace);
@@ -729,11 +812,23 @@ fn eltorito(b: &mut Bios, bus: &mut Bus) -> Option<(u16, Vec<u8>, u8)> {
                 return None;
             }
             buf.truncate(bytes);
-            b.disk.cd_emul = Some(CdEmul { media: 0, drive: CD_DRIVE, rba, load_seg, count });
+            b.disk.cd_emul = Some(CdEmul {
+                media: 0,
+                drive: CD_DRIVE,
+                rba,
+                load_seg,
+                count,
+            });
             Some((load_seg, buf, CD_DRIVE))
         }
         1..=3 => {
-            let em = CdEmul { media, drive: 0, rba, load_seg, count: 1 };
+            let em = CdEmul {
+                media,
+                drive: 0,
+                rba,
+                load_seg,
+                count: 1,
+            };
             let mut buf = vec![0u8; 512];
             if !emul_read(bus, &em, 0, &mut buf) {
                 return None;
@@ -747,7 +842,10 @@ fn eltorito(b: &mut Bios, bus: &mut Bus) -> Option<(u16, Vec<u8>, u8)> {
 
 /// INT 19h: bootstrap loader following the boot order.
 pub fn int19(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, _now: u64) {
-    let order: &[u8] = match b.boot_override.unwrap_or(bus.dev.cmos.ram[crate::dev::cmos::OPT_BOOT]) {
+    let order: &[u8] = match b
+        .boot_override
+        .unwrap_or(bus.dev.cmos.ram[crate::dev::cmos::OPT_BOOT])
+    {
         1 => &[1, 0, 2],
         2 => &[2, 1, 0],
         3 => &[1],
