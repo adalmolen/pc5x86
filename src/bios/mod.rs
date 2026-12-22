@@ -846,8 +846,16 @@ impl Bios {
                 set_cf(cpu, false);
             }
             0xC1 => {
-                cpu.set_sreg_real(ES, EBDA_SEG);
-                set_cf(cpu, false);
+                // EMM386 may move the EBDA (and update 40:0E), so report
+                // where it is now rather than where POST put it.
+                let seg = bda16(cpu, bus, 0x0E);
+                if seg == 0 {
+                    set_hi(cpu, EAX, 0x86);
+                    set_cf(cpu, true);
+                } else {
+                    cpu.set_sreg_real(ES, seg);
+                    set_cf(cpu, false);
+                }
             }
             0xC2 => mouse::int15_c2(self, cpu, bus),
             0xC3 | 0xC4 => {
