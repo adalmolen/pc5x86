@@ -10,25 +10,25 @@ use minifb::{CursorStyle, Key, KeyRepeat, MouseButton, MouseMode, Scale, ScaleMo
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const W: usize = 1280;
-const H: usize = 1024;
+const W: usize = 1504;
+const H: usize = 1090;
 
-// monitor case and the picture area on the glass (4:3, 800x600 is 1:1)
+// monitor case and the picture area on the glass (4:3, 1024x768 is 1:1)
 const MX: usize = 24;
-const MY: usize = 150;
-const MW: usize = 880;
-const MH: usize = 740;
-const GX: usize = 64;
-const GY: usize = 192;
-const GW: usize = 800;
-const GH: usize = 600;
+const MY: usize = 60;
+const GW: usize = 1024;
+const GH: usize = 768;
+const MW: usize = GW + 80;
+const MH: usize = GH + 140;
+const GX: usize = MX + 40;
+const GY: usize = MY + 42;
 
 // tower
-const TX: usize = 944;
-const TY: usize = 330;
+const TX: usize = MX + MW + 40;
+const TY: usize = DESK_Y - TH;
 const TW: usize = 304;
 const TH: usize = 650;
-const DESK_Y: usize = 980;
+const DESK_Y: usize = 1046;
 
 static FONT16: &[u8; 4096] = include_bytes!("../assets/font8x16.bin");
 static FONT8: &[u8; 2048] = include_bytes!("../assets/font8x8.bin");
@@ -291,8 +291,8 @@ fn draw_scene(bg: &mut [u32]) {
     let case_top = rgb(0xE4, 0xE0, 0xD2);
     let case_bot = rgb(0xC9, 0xC4, 0xB4);
     // stand
-    cv.rounded(Rect::new(390, MY + MH - 10, 148, 60), 8, rgb(0xC2, 0xBD, 0xAD), rgb(0xA6, 0xA1, 0x92));
-    cv.rounded(Rect::new(290, DESK_Y - 30, 348, 30), 12, rgb(0xD0, 0xCB, 0xBB), rgb(0xAE, 0xA9, 0x9A));
+    cv.rounded(Rect::new(MX + MW / 2 - 74, MY + MH - 10, 148, 60), 8, rgb(0xC2, 0xBD, 0xAD), rgb(0xA6, 0xA1, 0x92));
+    cv.rounded(Rect::new(MX + MW / 2 - 174, DESK_Y - 30, 348, 30), 12, rgb(0xD0, 0xCB, 0xBB), rgb(0xAE, 0xA9, 0x9A));
     cv.rounded(Rect::new(MX, MY, MW, MH), 26, case_top, case_bot);
     cv.rounded(Rect::new(MX + 3, MY + 3, MW - 6, 8), 4, rgb(0xF2, 0xEF, 0xE4), case_top);
     // recess around the tube
@@ -303,18 +303,19 @@ fn draw_scene(bg: &mut [u32]) {
     let by = MY + MH - 64;
     cv.text(MX + 54, by, "PC-5x86", rgb(0x4A, 0x55, 0x72), 2);
     cv.text(MX + 186, by + 14, "SVGA 1024", rgb(0x6E, 0x6A, 0x60), 1);
-    for (i, kx) in [520.0f32, 556.0, 592.0, 628.0, 664.0, 700.0].iter().enumerate() {
-        let r = Rect::new(*kx as usize - 12, by + 6, 24, 12);
+    for i in 0..6 {
+        let kx = MX + MW - 384 + 36 * i;
+        let r = Rect::new(kx - 12, by + 6, 24, 12);
         cv.rounded(r, 4, rgb(0xB8, 0xB3, 0xA4), rgb(0x9C, 0x97, 0x88));
         cv.bevel(r, rgb(0xF0, 0xEC, 0xE2), rgb(0x84, 0x80, 0x74));
         let sym = ["◄", "►", "-", "+", "•", "·"][i];
-        cv.text8(*kx as usize - 4, by + 24, sym, rgb(0x7A, 0x76, 0x6C));
+        cv.text8(kx - 4, by + 24, sym, rgb(0x7A, 0x76, 0x6C));
     }
     cv.text8(MON_BTN.x - 2, MON_BTN.y + 24, "POWER", rgb(0x7A, 0x76, 0x6C));
     cv.fill(Rect::new(MON_LED.x - 1, MON_LED.y - 1, MON_LED.w + 2, MON_LED.h + 2), rgb(0x40, 0x3E, 0x3A));
     // vent slots on the monitor top
     for k in 0..18 {
-        cv.fill(Rect::new(300 + k * 18, MY + 16, 10, 3), rgb(0xB0, 0xAB, 0x9C));
+        cv.fill(Rect::new(MX + MW / 2 - 158 + k * 18, MY + 16, 10, 3), rgb(0xB0, 0xAB, 0x9C));
     }
 
     // ------------------------------------------------------- midi-tower

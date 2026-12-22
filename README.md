@@ -3,7 +3,7 @@
 PC-5x86 recreates a fictional mid-1990s midi-tower PC with an AMD Am5x86-133
 processor, 8 MB of memory, a 512 MB hard disk, an S3 Trio64 PCI video card,
 a Sound Blaster 16, a 4x CD-ROM drive, a 3½" diskette drive, a mouse and a
-network card. It comes with its own 15" SVGA monitor on the screen, a beige
+network card. It comes with its own 17" SVGA monitor on the screen, a beige
 tower with a red MHz display, LEDs and buttons, and the sounds of the fans,
 hard disk, diskette and CD-ROM drives. You install your own MS-DOS 6.22 on
 it (and if you like Windows 3.11 or Windows 95) and run real DOS programs
@@ -62,8 +62,8 @@ Pentium FDIV case (which the Am5x86 gets right).
 
 * An Award-style BIOS start-up screen with a memory count up to 8192 KB, a
   summary table and a list of PCI devices. Press **Del** for BIOS Setup.
-* The monitor: an off-white 15" SVGA monitor with a power LED that turns
-  orange in stand-by. 800x600 is shown pixel for pixel; every other mode
+* The monitor: an off-white 17" SVGA monitor with a power LED that turns
+  orange in stand-by. 1024x768 is shown pixel for pixel; every other mode
   fills the picture like a real CRT does, with a short blank-and-jump on
   each mode switch.
 * The picture tube (can be switched off): fine scanlines, slightly curved
