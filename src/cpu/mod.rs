@@ -11,8 +11,8 @@
 //! the monitor simply lets the port through its I/O permission bitmap.
 
 pub mod alu;
-pub mod exec;
 pub mod f80;
+pub mod exec;
 pub mod fpu;
 pub mod system;
 
@@ -88,15 +88,7 @@ pub struct Seg {
 
 impl Seg {
     pub fn real(sel: u16) -> Seg {
-        Seg {
-            sel,
-            base: (sel as u32) << 4,
-            limit: 0xFFFF,
-            ar: 0x93,
-            rd: true,
-            wr: true,
-            null: false,
-        }
+        Seg { sel, base: (sel as u32) << 4, limit: 0xFFFF, ar: 0x93, rd: true, wr: true, null: false }
     }
     #[inline]
     pub fn big(&self) -> bool {
@@ -149,52 +141,31 @@ pub type R<T> = Result<T, Fault>;
 
 #[inline]
 pub fn gp(e: u32) -> Fault {
-    Fault {
-        vector: 13,
-        error: Some(e),
-    }
+    Fault { vector: 13, error: Some(e) }
 }
 #[inline]
 pub fn ss_fault(e: u32) -> Fault {
-    Fault {
-        vector: 12,
-        error: Some(e),
-    }
+    Fault { vector: 12, error: Some(e) }
 }
 #[inline]
 pub fn np(e: u32) -> Fault {
-    Fault {
-        vector: 11,
-        error: Some(e),
-    }
+    Fault { vector: 11, error: Some(e) }
 }
 #[inline]
 pub fn ts_fault(e: u32) -> Fault {
-    Fault {
-        vector: 10,
-        error: Some(e),
-    }
+    Fault { vector: 10, error: Some(e) }
 }
 #[inline]
 pub fn ud() -> Fault {
-    Fault {
-        vector: 6,
-        error: None,
-    }
+    Fault { vector: 6, error: None }
 }
 #[inline]
 pub fn de() -> Fault {
-    Fault {
-        vector: 0,
-        error: None,
-    }
+    Fault { vector: 0, error: None }
 }
 #[inline]
 pub fn nm() -> Fault {
-    Fault {
-        vector: 7,
-        error: None,
-    }
+    Fault { vector: 7, error: None }
 }
 
 /// What happened during a call to [`Cpu::step`].
@@ -221,11 +192,7 @@ struct TlbEntry {
     perm: u8,
 }
 
-const EMPTY_TLB: TlbEntry = TlbEntry {
-    tag: 0,
-    phys: 0,
-    perm: 0,
-};
+const EMPTY_TLB: TlbEntry = TlbEntry { tag: 0, phys: 0, perm: 0 };
 
 pub struct Cpu {
     pub r: [u32; 8],
@@ -290,11 +257,7 @@ static PARITY: [u8; 256] = {
     let mut t = [0u8; 256];
     let mut i = 0;
     while i < 256 {
-        t[i] = if (i as u8).count_ones() % 2 == 0 {
-            1
-        } else {
-            0
-        };
+        t[i] = if (i as u8).count_ones() % 2 == 0 { 1 } else { 0 };
         i += 1;
     }
     t
@@ -362,15 +325,7 @@ impl Cpu {
         for s in self.seg.iter_mut() {
             *s = Seg::real(0);
         }
-        self.seg[CS] = Seg {
-            sel: 0xF000,
-            base: 0xFFFF_0000,
-            limit: 0xFFFF,
-            ar: 0x9B,
-            rd: true,
-            wr: true,
-            null: false,
-        };
+        self.seg[CS] = Seg { sel: 0xF000, base: 0xFFFF_0000, limit: 0xFFFF, ar: 0x9B, rd: true, wr: true, null: false };
         self.eip = 0xFFF0;
         self.eflags = 2;
         self.cr0 = CR0_ET | CR0_CD | CR0_NW;
@@ -383,16 +338,9 @@ impl Cpu {
         self.idtr_limit = 0x3FF;
         self.gdtr_base = 0;
         self.gdtr_limit = 0xFFFF;
-        self.ldtr = Seg {
-            ar: 0x82,
-            ..Seg::default()
-        };
+        self.ldtr = Seg { ar: 0x82, ..Seg::default() };
         self.ldtr.limit = 0xFFFF;
-        self.tr = Seg {
-            ar: 0x8B,
-            limit: 0xFFFF,
-            ..Seg::default()
-        };
+        self.tr = Seg { ar: 0x8B, limit: 0xFFFF, ..Seg::default() };
         self.cpl = 0;
         self.halted = false;
         self.inhibit = false;
@@ -443,11 +391,7 @@ impl Cpu {
     }
     #[inline]
     pub fn reg8(&self, i: usize) -> u8 {
-        if i < 4 {
-            self.r[i] as u8
-        } else {
-            (self.r[i - 4] >> 8) as u8
-        }
+        if i < 4 { self.r[i] as u8 } else { (self.r[i - 4] >> 8) as u8 }
     }
     #[inline]
     pub fn set_reg8(&mut self, i: usize, v: u8) {
@@ -564,11 +508,7 @@ impl Cpu {
         if !self.paging {
             let phys = (lin & 0xFFFF_F000) & a20mask;
             let ram = if bus.is_ram_page(phys) { 16 } else { 0 };
-            self.tlb[i] = TlbEntry {
-                tag: page.wrapping_add(1),
-                phys,
-                perm: 15 | ram,
-            };
+            self.tlb[i] = TlbEntry { tag: page.wrapping_add(1), phys, perm: 15 | ram };
             return Ok(phys | (lin & 0xFFF));
         }
         // two level page walk
@@ -577,35 +517,22 @@ impl Cpu {
         let errbase = (write as u32) << 1 | (user as u32) << 2;
         if pde & 1 == 0 {
             self.cr2 = lin;
-            return Err(Fault {
-                vector: 14,
-                error: Some(errbase),
-            });
+            return Err(Fault { vector: 14, error: Some(errbase) });
         }
         let pte_addr = (pde & 0xFFFF_F000) | ((lin >> 10) & 0xFFC);
         let pte = bus.read_phys32(pte_addr & a20mask);
         if pte & 1 == 0 {
             self.cr2 = lin;
-            return Err(Fault {
-                vector: 14,
-                error: Some(errbase),
-            });
+            return Err(Fault { vector: 14, error: Some(errbase) });
         }
         let u = pde & pte & 4 != 0;
         let w = pde & pte & 2 != 0;
         let wp = self.cr0 & CR0_WP != 0;
         // permission check for this access
-        let ok = if user {
-            u && (!write || w)
-        } else {
-            !write || w || !wp
-        };
+        let ok = if user { u && (!write || w) } else { !write || w || !wp };
         if !ok {
             self.cr2 = lin;
-            return Err(Fault {
-                vector: 14,
-                error: Some(errbase | 1),
-            });
+            return Err(Fault { vector: 14, error: Some(errbase | 1) });
         }
         // accessed / dirty bits
         if pde & 0x20 == 0 {
@@ -633,11 +560,7 @@ impl Cpu {
         if bus.is_ram_page(phys) {
             perm |= 16;
         }
-        self.tlb[i] = TlbEntry {
-            tag: page.wrapping_add(1),
-            phys,
-            perm,
-        };
+        self.tlb[i] = TlbEntry { tag: page.wrapping_add(1), phys, perm };
         Ok(phys | (lin & 0xFFF))
     }
 
@@ -789,12 +712,8 @@ impl Cpu {
 
     #[inline]
     fn align_check(&self, lin: u32, len: u32) -> R<()> {
-        if self.cpl == 3 && self.eflags & AC != 0 && self.cr0 & CR0_AM != 0 && lin & (len - 1) != 0
-        {
-            return Err(Fault {
-                vector: 17,
-                error: Some(0),
-            });
+        if self.cpl == 3 && self.eflags & AC != 0 && self.cr0 & CR0_AM != 0 && lin & (len - 1) != 0 {
+            return Err(Fault { vector: 17, error: Some(0) });
         }
         Ok(())
     }
@@ -808,13 +727,12 @@ impl Cpu {
             return None;
         }
         let user = self.cpl == 3;
-        let need: u8 = 16
-            | match (write, user) {
-                (false, false) => 1,
-                (true, false) => 2,
-                (false, true) => 4,
-                (true, true) => 8,
-            };
+        let need: u8 = 16 | match (write, user) {
+            (false, false) => 1,
+            (true, false) => 2,
+            (false, true) => 4,
+            (true, true) => 8,
+        };
         let page = lin >> 12;
         let e = &self.tlb[(page as usize) & (TLB_SIZE - 1)];
         if e.tag == page.wrapping_add(1) && e.perm & need == need {
@@ -848,9 +766,7 @@ impl Cpu {
     #[inline(always)]
     pub fn rd16(&mut self, bus: &mut Bus, s: usize, off: u32) -> R<u16> {
         let lin = self.seg_check(s, off, 2, false)?;
-        if !self.ac_risk(lin, 2)
-            && let Some(i) = self.tlb_ram(lin, 2, false)
-        {
+        if !self.ac_risk(lin, 2) && let Some(i) = self.tlb_ram(lin, 2, false) {
             return Ok(u16::from_le_bytes([bus.ram[i], bus.ram[i + 1]]));
         }
         self.rd16_slow(bus, lin)
@@ -864,15 +780,8 @@ impl Cpu {
     #[inline(always)]
     pub fn rd32(&mut self, bus: &mut Bus, s: usize, off: u32) -> R<u32> {
         let lin = self.seg_check(s, off, 4, false)?;
-        if !self.ac_risk(lin, 4)
-            && let Some(i) = self.tlb_ram(lin, 4, false)
-        {
-            return Ok(u32::from_le_bytes([
-                bus.ram[i],
-                bus.ram[i + 1],
-                bus.ram[i + 2],
-                bus.ram[i + 3],
-            ]));
+        if !self.ac_risk(lin, 4) && let Some(i) = self.tlb_ram(lin, 4, false) {
+            return Ok(u32::from_le_bytes([bus.ram[i], bus.ram[i + 1], bus.ram[i + 2], bus.ram[i + 3]]));
         }
         self.rd32_slow(bus, lin)
     }
@@ -899,9 +808,7 @@ impl Cpu {
     #[inline(always)]
     pub fn wr16(&mut self, bus: &mut Bus, s: usize, off: u32, v: u16) -> R<()> {
         let lin = self.seg_check(s, off, 2, true)?;
-        if !self.ac_risk(lin, 2)
-            && let Some(i) = self.tlb_ram(lin, 2, true)
-        {
+        if !self.ac_risk(lin, 2) && let Some(i) = self.tlb_ram(lin, 2, true) {
             bus.ram[i..i + 2].copy_from_slice(&v.to_le_bytes());
             return Ok(());
         }
@@ -916,9 +823,7 @@ impl Cpu {
     #[inline(always)]
     pub fn wr32(&mut self, bus: &mut Bus, s: usize, off: u32, v: u32) -> R<()> {
         let lin = self.seg_check(s, off, 4, true)?;
-        if !self.ac_risk(lin, 4)
-            && let Some(i) = self.tlb_ram(lin, 4, true)
-        {
+        if !self.ac_risk(lin, 4) && let Some(i) = self.tlb_ram(lin, 4, true) {
             bus.ram[i..i + 4].copy_from_slice(&v.to_le_bytes());
             return Ok(());
         }
@@ -999,19 +904,10 @@ impl Cpu {
         let eip = self.eip;
         let cs = &self.seg[CS];
         let lin = cs.base.wrapping_add(eip);
-        if eip < cs.limit.wrapping_sub(2)
-            && cs.limit >= 3
-            && lin >> 12 == self.fetch_page
-            && lin & 0xFFF <= 0xFFC
-        {
+        if eip < cs.limit.wrapping_sub(2) && cs.limit >= 3 && lin >> 12 == self.fetch_page && lin & 0xFFF <= 0xFFC {
             self.eip = eip.wrapping_add(4);
             let i = self.fetch_base + (lin & 0xFFF) as usize;
-            return Ok(u32::from_le_bytes([
-                bus.ram[i],
-                bus.ram[i + 1],
-                bus.ram[i + 2],
-                bus.ram[i + 3],
-            ]));
+            return Ok(u32::from_le_bytes([bus.ram[i], bus.ram[i + 1], bus.ram[i + 2], bus.ram[i + 3]]));
         }
         let a = self.fetch16(bus)? as u32;
         let b = self.fetch16(bus)? as u32;
@@ -1033,11 +929,7 @@ impl Cpu {
     }
     #[inline]
     pub fn sp(&self) -> u32 {
-        if self.stack32() {
-            self.r[ESP]
-        } else {
-            self.r[ESP] & 0xFFFF
-        }
+        if self.stack32() { self.r[ESP] } else { self.r[ESP] & 0xFFFF }
     }
     #[inline]
     pub fn set_sp(&mut self, v: u32) {
@@ -1063,11 +955,7 @@ impl Cpu {
     }
     #[inline]
     pub fn push(&mut self, bus: &mut Bus, v: u32) -> R<()> {
-        if self.o32 {
-            self.push32(bus, v)
-        } else {
-            self.push16(bus, v as u16)
-        }
+        if self.o32 { self.push32(bus, v) } else { self.push16(bus, v as u16) }
     }
     pub fn pop16(&mut self, bus: &mut Bus) -> R<u16> {
         let sp = self.sp();
@@ -1083,11 +971,7 @@ impl Cpu {
     }
     #[inline]
     pub fn pop(&mut self, bus: &mut Bus) -> R<u32> {
-        if self.o32 {
-            self.pop32(bus)
-        } else {
-            self.pop16(bus).map(|v| v as u32)
-        }
+        if self.o32 { self.pop32(bus) } else { self.pop16(bus).map(|v| v as u32) }
     }
 
     // ------------------------------------------------------------ main loop entry
@@ -1137,11 +1021,7 @@ impl Cpu {
                 self.trap_pending = None;
                 self.eip = self.eip_start;
                 self.r[ESP] = self.esp_start;
-                if self.exception(bus, f) {
-                    Step::Ok
-                } else {
-                    Step::Shutdown
-                }
+                if self.exception(bus, f) { Step::Ok } else { Step::Shutdown }
             }
         }
     }
@@ -1162,10 +1042,7 @@ impl Cpu {
             }
             self.in_fault += 1;
             if self.log_faults {
-                eprintln!(
-                    "fault {:?} at {:04X}:{:08X} cpl {}",
-                    f, self.seg[CS].sel, self.eip_start, self.cpl
-                );
+                eprintln!("fault {:?} at {:04X}:{:08X} cpl {}", f, self.seg[CS].sel, self.eip_start, self.cpl);
             }
             let prev = self.cur_fault;
             self.cur_fault = Some(f.vector);
@@ -1186,14 +1063,7 @@ impl Cpu {
                     }
                     let df = (contributory(f.vector) && contributory(f2.vector))
                         || (f.vector == 14 && (contributory(f2.vector) || f2.vector == 14));
-                    f = if df {
-                        Fault {
-                            vector: 8,
-                            error: Some(0),
-                        }
-                    } else {
-                        f2
-                    };
+                    f = if df { Fault { vector: 8, error: Some(0) } } else { f2 };
                     self.eip = self.eip_start;
                 }
             }

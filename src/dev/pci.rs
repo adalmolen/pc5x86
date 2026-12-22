@@ -17,11 +17,7 @@ impl Default for Pci {
 
 impl Pci {
     pub fn new() -> Pci {
-        let mut p = Pci {
-            addr: 0,
-            host: [0; 256],
-            vga: [0; 256],
-        };
+        let mut p = Pci { addr: 0, host: [0; 256], vga: [0; 256] };
         p.reset();
         p
     }
@@ -76,9 +72,7 @@ impl Pci {
             return v;
         }
         let off = ((self.addr & 0xFC) as usize) + (port - 0xCFC) as usize;
-        let Some(s) = self.space() else {
-            return 0xFFFF_FFFF;
-        };
+        let Some(s) = self.space() else { return 0xFFFF_FFFF };
         let mut v = 0u32;
         for i in 0..size as usize {
             v |= (s[(off + i) & 0xFF] as u32) << (i * 8);
@@ -93,11 +87,7 @@ impl Pci {
                 self.addr = v;
             } else {
                 let sh = (port - 0xCF8) * 8;
-                let mask = if size == 4 {
-                    u32::MAX
-                } else {
-                    ((1u64 << (size * 8)) - 1) as u32
-                };
+                let mask = if size == 4 { u32::MAX } else { ((1u64 << (size * 8)) - 1) as u32 };
                 self.addr = (self.addr & !(mask << sh)) | (v & mask) << sh;
             }
             return None;
@@ -124,23 +114,12 @@ impl Pci {
     }
 
     pub fn vga_bar(&self) -> u32 {
-        u32::from_le_bytes([
-            self.vga[0x10],
-            self.vga[0x11],
-            self.vga[0x12],
-            self.vga[0x13],
-        ])
+        u32::from_le_bytes([self.vga[0x10], self.vga[0x11], self.vga[0x12], self.vga[0x13]])
     }
 
     /// (bus/dev/fn, vendor, device, class) for the POST device list.
     pub fn devices(&self) -> Vec<(u8, u16, u16, u32)> {
-        let id = |s: &[u8; 256]| {
-            (
-                u16::from_le_bytes([s[0], s[1]]),
-                u16::from_le_bytes([s[2], s[3]]),
-                (s[0x0B] as u32) << 16 | (s[0x0A] as u32) << 8 | s[9] as u32,
-            )
-        };
+        let id = |s: &[u8; 256]| (u16::from_le_bytes([s[0], s[1]]), u16::from_le_bytes([s[2], s[3]]), (s[0x0B] as u32) << 16 | (s[0x0A] as u32) << 8 | s[9] as u32);
         let (hv, hd, hc) = id(&self.host);
         let (vv, vd, vc) = id(&self.vga);
         vec![(0, hv, hd, hc), (VGA_DEV, vv, vd, vc)]

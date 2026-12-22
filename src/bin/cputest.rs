@@ -59,10 +59,7 @@ fn parse_regs16(b: &[u8]) -> Regs {
 
 fn parse_regs32(b: &[u8]) -> Regs {
     let mask = u32le(b, 0);
-    let mut r = Regs {
-        mask,
-        ..Default::default()
-    };
+    let mut r = Regs { mask, ..Default::default() };
     let mut o = 4;
     for i in 0..20 {
         if mask & (1 << i) != 0 {
@@ -147,8 +144,7 @@ fn parse_file(data: &[u8]) -> (Vec<Test>, Option<Regs>, bool) {
 }
 
 const NAMES: [&str; 20] = [
-    "cr0", "cr3", "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "cs", "ds", "es", "fs",
-    "gs", "ss", "eip", "eflags", "dr6", "dr7",
+    "cr0", "cr3", "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "cs", "ds", "es", "fs", "gs", "ss", "eip", "eflags", "dr6", "dr7",
 ];
 
 fn get(cpu: &Cpu, i: usize) -> u32 {
@@ -195,22 +191,14 @@ fn undefined_flags(fname: &str) -> u32 {
     const C: u32 = 0x1;
     match n {
         "0FBC" | "0FBD" => C | O | S | A | P,
-        "0FA3" | "0FAB" | "0FB3" | "0FBB" | "0FBA.4" | "0FBA.5" | "0FBA.6" | "0FBA.7" => {
-            O | S | A | P
-        }
+        "0FA3" | "0FAB" | "0FB3" | "0FBB" | "0FBA.4" | "0FBA.5" | "0FBA.6" | "0FBA.7" => O | S | A | P,
         "0FAF" | "69" | "6B" | "F6.4" | "F6.5" | "F7.4" | "F7.5" => S | Z | A | P,
         "F6.6" | "F6.7" | "F7.6" | "F7.7" => O | S | Z | A | P | C,
         "0FA4" | "0FA5" | "0FAC" | "0FAD" => O | A,
         "37" | "3F" => O | S | Z | P,
         "27" | "2F" => O,
         "D4" | "D5" => O | A | C,
-        _ if n.starts_with("C0.")
-            || n.starts_with("C1.")
-            || n.starts_with("D2.")
-            || n.starts_with("D3.") =>
-        {
-            O | A
-        }
+        _ if n.starts_with("C0.") || n.starts_with("C1.") || n.starts_with("D2.") || n.starts_with("D3.") => O | A,
         _ if n.starts_with("D0.") || n.starts_with("D1.") => A,
         _ => 0,
     }
@@ -218,33 +206,18 @@ fn undefined_flags(fname: &str) -> u32 {
 
 fn big_shift(fname: &str, name: &str, r: &Regs) -> bool {
     let n = fname.trim_start_matches("67").trim_start_matches("66");
-    if !(n.starts_with("C0.")
-        || n.starts_with("C1.")
-        || n.starts_with("D2.")
-        || n.starts_with("D3."))
-    {
+    if !(n.starts_with("C0.") || n.starts_with("C1.") || n.starts_with("D2.") || n.starts_with("D3.")) {
         return false;
     }
     let sub: u32 = n[3..4].parse().unwrap_or(0);
     if sub < 4 {
         return false;
     }
-    let bits = if n.starts_with("C0") || n.starts_with("D2") {
-        8
-    } else if fname.contains("66") {
-        32
-    } else {
-        16
-    };
+    let bits = if n.starts_with("C0") || n.starts_with("D2") { 8 } else if fname.contains("66") { 32 } else { 16 };
     let c = if name.ends_with(",cl") {
         r.v[4] & 0x1F
     } else {
-        u32::from_str_radix(
-            name.rsplit(',').next().unwrap_or("0").trim_end_matches('h'),
-            16,
-        )
-        .unwrap_or(0)
-            & 0x1F
+        u32::from_str_radix(name.rsplit(',').next().unwrap_or("0").trim_end_matches('h'), 16).unwrap_or(0) & 0x1F
     };
     c >= bits
 }
@@ -253,10 +226,7 @@ fn big_shift(fname: &str, name: &str, r: &Regs) -> bool {
 fn undefined_result(fname: &str, name: &str) -> bool {
     // SHLD/SHRD with a 16-bit operand and a count above 16
     let n = fname.trim_end_matches(".MOO");
-    let shxd16 = matches!(
-        n,
-        "0FA4" | "0FA5" | "0FAC" | "0FAD" | "670FA4" | "670FA5" | "670FAC" | "670FAD"
-    );
+    let shxd16 = matches!(n, "0FA4" | "0FA5" | "0FAC" | "0FAD" | "670FA4" | "670FA5" | "670FAC" | "670FAD");
     shxd16 && (name.contains(",cl") || name.split(',').next_back().is_some())
 }
 
@@ -285,11 +255,7 @@ fn main() {
             _ => {
                 let p = std::path::Path::new(&a);
                 if p.is_dir() {
-                    let mut v: Vec<_> = std::fs::read_dir(p)
-                        .unwrap()
-                        .flatten()
-                        .map(|e| e.path())
-                        .collect();
+                    let mut v: Vec<_> = std::fs::read_dir(p).unwrap().flatten().map(|e| e.path()).collect();
                     v.sort();
                     files.extend(v);
                 } else {
@@ -317,14 +283,7 @@ fn main() {
             // 286 behaviour that differs on a 486 by design: LOCK on any
             // instruction, no FPU (ESC), no FS/GS
             if !is386
-                && (t.name.starts_with("lock")
-                    || fname.starts_with('D')
-                        && matches!(
-                            &fname[..2],
-                            "D8" | "D9" | "DA" | "DB" | "DC" | "DD" | "DE" | "DF"
-                        )
-                    || t.name.contains("fs")
-                    || t.name.contains("gs"))
+                && (t.name.starts_with("lock") || fname.starts_with('D') && matches!(&fname[..2], "D8" | "D9" | "DA" | "DB" | "DC" | "DD" | "DE" | "DF") || t.name.contains("fs") || t.name.contains("gs"))
             {
                 continue;
             }
@@ -335,9 +294,7 @@ fn main() {
             cpu.cr0 &= !CR0_PG;
             cpu.cr0_changed();
             cpu.cr3 = r.v[1];
-            cpu.r = [
-                r.v[2], r.v[4], r.v[5], r.v[3], r.v[9], r.v[8], r.v[6], r.v[7],
-            ];
+            cpu.r = [r.v[2], r.v[4], r.v[5], r.v[3], r.v[9], r.v[8], r.v[6], r.v[7]];
             for (s, j) in [(CS, 10), (DS, 11), (ES, 12), (FS, 13), (GS, 14), (SS, 15)] {
                 cpu.seg[s] = Seg::real(r.v[j] as u16);
             }
@@ -362,24 +319,11 @@ fn main() {
             let mut ok = true;
             let shx_cnt = if undefined_result(&fname, &t.name) {
                 // count is the last operand (imm8) or CL
-                let c = if t.name.ends_with(",cl") {
-                    r.v[4] & 0x1F
-                } else {
-                    u32::from_str_radix(
-                        t.name
-                            .rsplit(',')
-                            .next()
-                            .unwrap_or("0")
-                            .trim_end_matches('h'),
-                        16,
-                    )
-                    .unwrap_or(0)
-                        & 0x1F
+                let c = if t.name.ends_with(",cl") { r.v[4] & 0x1F } else {
+                    u32::from_str_radix(t.name.rsplit(',').next().unwrap_or("0").trim_end_matches('h'), 16).unwrap_or(0) & 0x1F
                 };
                 c
-            } else {
-                0
-            };
+            } else { 0 };
             if shx_cnt > 16 {
                 for &(a, _) in t.init.1.iter().chain(t.fina.1.iter()) {
                     bus.ram[a as usize & 0xFF_FFFF] = 0;
@@ -412,11 +356,7 @@ fn main() {
                 if !is386 {
                     got &= 0xFFFF;
                 }
-                let exp = if i == 17 && !is386 {
-                    expected & 0xFFFF
-                } else {
-                    expected
-                };
+                let exp = if i == 17 && !is386 { expected & 0xFFFF } else { expected };
                 if i == 17 {
                     // RF, AC and the bits the 386 does not have
                     m &= 0x0000_FFFF & !undef;
@@ -456,14 +396,7 @@ fn main() {
             } else if verbose && printed < max_fail_print {
                 printed += 1;
                 let exc = t.excp.map(|e| format!(" exc {}", e.0)).unwrap_or_default();
-                println!(
-                    "FAIL {} {} ({}){}:{}",
-                    fname,
-                    t.name,
-                    &t.hash[..8],
-                    exc,
-                    msg
-                );
+                println!("FAIL {} {} ({}){}:{}", fname, t.name, &t.hash[..8], exc, msg);
                 if std::env::var_os("DUMP").is_some() {
                     let mut l = String::from("   init:");
                     for i in 0..20 {
@@ -472,13 +405,7 @@ fn main() {
                     println!("{l}");
                     let mut ram: Vec<_> = t.init.1.clone();
                     ram.sort();
-                    println!(
-                        "   ram: {}",
-                        ram.iter()
-                            .map(|(a, v)| format!("{a:X}:{v:02X}"))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    );
+                    println!("   ram: {}", ram.iter().map(|(a, v)| format!("{a:X}:{v:02X}")).collect::<Vec<_>>().join(" "));
                 }
             }
         }
@@ -491,8 +418,5 @@ fn main() {
             println!("{f}: {p}/{n}");
         }
     }
-    println!(
-        "total {passed}/{total} = {:.3}%",
-        100.0 * passed as f64 / total.max(1) as f64
-    );
+    println!("total {passed}/{total} = {:.3}%", 100.0 * passed as f64 / total.max(1) as f64);
 }

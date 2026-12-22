@@ -72,9 +72,7 @@ pub fn data_dir() -> PathBuf {
     if let Ok(d) = std::env::var("PC5X86_HOME") {
         return PathBuf::from(d);
     }
-    let home = std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .unwrap_or_else(|_| ".".into());
+    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_else(|_| ".".into());
     PathBuf::from(home).join("PC5x86")
 }
 
@@ -179,27 +177,20 @@ impl Config {
                 ("drive_sounds", Value::Bool(b)) => (c.drive_sounds = b, true).1,
                 ("volume", Value::Num(x)) => (c.volume = (x as f32).clamp(0.0, 1.0), true).1,
                 ("crt_effect", Value::Bool(b)) => (c.crt_effect = b, true).1,
-                ("window_scale", Value::Num(x)) => {
-                    (c.window_scale = (x as f32).clamp(0.5, 4.0), true).1
-                }
+                ("window_scale", Value::Num(x)) => (c.window_scale = (x as f32).clamp(0.5, 4.0), true).1,
                 ("floppy_dir", Value::Str(s)) => (c.floppy_dir = s, true).1,
                 ("cdrom_dir", Value::Str(s)) => (c.cdrom_dir = s, true).1,
                 _ => false,
             };
             if !ok {
-                errors.push(format!(
-                    "line {}: unknown setting or wrong type: {k}",
-                    n + 1
-                ));
+                errors.push(format!("line {}: unknown setting or wrong type: {k}", n + 1));
             }
         }
         (c, errors)
     }
 
     pub fn to_toml(&self) -> String {
-        let mut s = String::from(
-            "# PC-5x86 emulator settings\n# Paths are relative to this folder unless absolute.\n\n",
-        );
+        let mut s = String::from("# PC-5x86 emulator settings\n# Paths are relative to this folder unless absolute.\n\n");
         let b = |v: bool| if v { "true" } else { "false" };
         let list: Vec<String> = self.port_forward.iter().map(|x| esc(x)).collect();
         s += &format!("hdd = {}\n", esc(&self.hdd));

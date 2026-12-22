@@ -34,13 +34,7 @@ const PAGE_PORT: [u16; 8] = [0x87, 0x83, 0x81, 0x82, 0x8F, 0x8B, 0x89, 0x8A];
 
 impl Dma {
     pub fn new() -> Dma {
-        let mut d = Dma {
-            ch: Default::default(),
-            flipflop: [false; 2],
-            status: [0; 2],
-            page_extra: [0; 16],
-            temp: [0; 2],
-        };
+        let mut d = Dma { ch: Default::default(), flipflop: [false; 2], status: [0; 2], page_extra: [0; 16], temp: [0; 2] };
         for c in d.ch.iter_mut() {
             c.masked = true;
         }
@@ -60,11 +54,7 @@ impl Dma {
                 let ff = self.flipflop[ctl];
                 let ch = &mut self.ch[c];
                 let is_count = reg & 1 != 0;
-                let target = if is_count {
-                    &mut ch.base_count
-                } else {
-                    &mut ch.base_addr
-                };
+                let target = if is_count { &mut ch.base_count } else { &mut ch.base_addr };
                 if !ff {
                     *target = (*target & 0xFF00) | v as u16;
                 } else {

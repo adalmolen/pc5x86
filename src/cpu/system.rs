@@ -39,11 +39,7 @@ impl Cpu {
     }
 
     fn desc_addr(&self, sel: u16) -> u32 {
-        let base = if sel & 4 != 0 {
-            self.ldtr.base
-        } else {
-            self.gdtr_base
-        };
+        let base = if sel & 4 != 0 { self.ldtr.base } else { self.gdtr_base };
         base.wrapping_add((sel & !7) as u32)
     }
 
@@ -92,13 +88,7 @@ impl Cpu {
             return Ok(());
         }
         if sel & !3 == 0 {
-            self.seg[s] = Seg {
-                sel,
-                null: true,
-                rd: false,
-                wr: false,
-                ..Seg::default()
-            };
+            self.seg[s] = Seg { sel, null: true, rd: false, wr: false, ..Seg::default() };
             return Ok(());
         }
         let (lo, hi) = self.read_desc(bus, sel)?;
@@ -331,28 +321,16 @@ impl Cpu {
                     // more privileged: switch stacks
                     let (nss, nesp) = self.tss_stack(bus, tdpl)?;
                     let (nseg, shi) = self.check_new_ss(bus, nss, tdpl)?;
-                    let mut st = NewStack {
-                        seg: nseg,
-                        sp: nesp,
-                        user: tdpl == 3,
-                    };
+                    let mut st = NewStack { seg: nseg, sp: nesp, user: tdpl == 3 };
                     let old_ss = self.seg[SS].sel as u32;
                     let old_sp = self.r[ESP];
-                    let old_sp_eff = if self.stack32() {
-                        old_sp
-                    } else {
-                        old_sp & 0xFFFF
-                    };
+                    let old_sp_eff = if self.stack32() { old_sp } else { old_sp & 0xFFFF };
                     // gather parameters from the old stack
                     let mut ps = Vec::with_capacity(params as usize);
                     for i in 0..params {
                         let a = old_sp_eff.wrapping_add(i * gsz);
                         let a = if self.stack32() { a } else { a & 0xFFFF };
-                        let v = if gate32 {
-                            self.rd32(bus, SS, a)?
-                        } else {
-                            self.rd16(bus, SS, a)? as u32
-                        };
+                        let v = if gate32 { self.rd32(bus, SS, a)? } else { self.rd16(bus, SS, a)? as u32 };
                         ps.push(v);
                     }
                     self.st_push(bus, &mut st, old_ss, gsz)?;
@@ -590,13 +568,7 @@ impl Cpu {
             }
             let conforming_code = sg.ar & 0x0C == 0x0C && sg.ar & 0x10 != 0;
             if !conforming_code && sg.dpl() < self.cpl {
-                self.seg[s] = Seg {
-                    sel: 0,
-                    null: true,
-                    rd: false,
-                    wr: false,
-                    ..Seg::default()
-                };
+                self.seg[s] = Seg { sel: 0, null: true, rd: false, wr: false, ..Seg::default() };
             }
         }
     }
@@ -635,11 +607,7 @@ impl Cpu {
             self.load_seg(bus, CS, cs)?;
             self.eip = ip;
             self.set_sp(wrap(sp.wrapping_add(3 * sz)));
-            let m = if o32 {
-                0x0024_4FD5 | 0x200
-            } else {
-                0x4FD5 | 0x200
-            };
+            let m = if o32 { 0x0024_4FD5 | 0x200 } else { 0x4FD5 | 0x200 };
             self.set_flags_masked(fl, m & !IOPL);
             return Ok(());
         }
@@ -649,9 +617,7 @@ impl Cpu {
             if back & 4 != 0 {
                 return Err(ts_fault((back & 0xFFFC) as u32));
             }
-            let (lo, hi) = self
-                .read_desc(bus, back)
-                .map_err(|_| ts_fault((back & 0xFFFC) as u32))?;
+            let (lo, hi) = self.read_desc(bus, back).map_err(|_| ts_fault((back & 0xFFFC) as u32))?;
             let t = (hi >> 8) & 0x1F;
             if t != 0x03 && t != 0x0B {
                 return Err(ts_fault((back & 0xFFFC) as u32));
@@ -783,11 +749,7 @@ impl Cpu {
             Err(f) => {
                 self.eip = self.eip_start;
                 self.r[ESP] = self.esp_start;
-                if self.exception(bus, f) {
-                    Step::Ok
-                } else {
-                    Step::Shutdown
-                }
+                if self.exception(bus, f) { Step::Ok } else { Step::Shutdown }
             }
         }
     }
@@ -878,11 +840,7 @@ impl Cpu {
             }
             let (nss, nesp) = self.tss_stack(bus, tdpl)?;
             let (nseg, shi) = self.check_new_ss(bus, nss, tdpl)?;
-            let mut st = NewStack {
-                seg: nseg,
-                sp: nesp,
-                user: tdpl == 3,
-            };
+            let mut st = NewStack { seg: nseg, sp: nesp, user: tdpl == 3 };
             if v86 {
                 for s in [GS, FS, DS, ES] {
                     let v = self.seg[s].sel as u32;
@@ -906,13 +864,7 @@ impl Cpu {
             self.set_accessed(bus, nss, shi)?;
             if v86 {
                 for s in [GS, FS, DS, ES] {
-                    self.seg[s] = Seg {
-                        sel: 0,
-                        null: true,
-                        rd: false,
-                        wr: false,
-                        ..Seg::default()
-                    };
+                    self.seg[s] = Seg { sel: 0, null: true, rd: false, wr: false, ..Seg::default() };
                 }
             }
             self.eflags &= !(VM | TF | NT | RF);
@@ -927,11 +879,7 @@ impl Cpu {
             if v86 {
                 return Err(gp(terr));
             }
-            let mut st = NewStack {
-                seg: self.seg[SS],
-                sp: self.sp(),
-                user: self.cpl == 3,
-            };
+            let mut st = NewStack { seg: self.seg[SS], sp: self.sp(), user: self.cpl == 3 };
             self.st_push(bus, &mut st, fl, gsz)?;
             self.st_push(bus, &mut st, ocs, gsz)?;
             self.st_push(bus, &mut st, oip, gsz)?;
@@ -955,13 +903,7 @@ impl Cpu {
     }
 
     // ------------------------------------------------------------ tasks
-    fn task_gate_target(
-        &mut self,
-        bus: &mut Bus,
-        tss: u16,
-        src: TaskSrc,
-        err: Option<u32>,
-    ) -> R<()> {
+    fn task_gate_target(&mut self, bus: &mut Bus, tss: u16, src: TaskSrc, err: Option<u32>) -> R<()> {
         let terr = (tss & 0xFFFC) as u32;
         if tss & 4 != 0 {
             return Err(gp(terr));
@@ -977,15 +919,7 @@ impl Cpu {
         self.task_switch(bus, tss, lo, hi, src, err)
     }
 
-    pub(crate) fn task_switch(
-        &mut self,
-        bus: &mut Bus,
-        sel: u16,
-        lo: u32,
-        hi: u32,
-        src: TaskSrc,
-        err: Option<u32>,
-    ) -> R<()> {
+    pub(crate) fn task_switch(&mut self, bus: &mut Bus, sel: u16, lo: u32, hi: u32, src: TaskSrc, err: Option<u32>) -> R<()> {
         let nt = desc_to_seg(sel, lo, hi);
         let new32 = nt.ar & 0x08 != 0;
         let min = if new32 { 0x67 } else { 0x2B };
@@ -994,10 +928,8 @@ impl Cpu {
         }
         // read the new task's state first (may page fault before anything changes)
         let b = nt.base;
-        let rd16 =
-            |cpu: &mut Cpu, bus: &mut Bus, o: u32| cpu.lin_read16(bus, b.wrapping_add(o), false);
-        let rd32 =
-            |cpu: &mut Cpu, bus: &mut Bus, o: u32| cpu.lin_read32(bus, b.wrapping_add(o), false);
+        let rd16 = |cpu: &mut Cpu, bus: &mut Bus, o: u32| cpu.lin_read16(bus, b.wrapping_add(o), false);
+        let rd32 = |cpu: &mut Cpu, bus: &mut Bus, o: u32| cpu.lin_read32(bus, b.wrapping_add(o), false);
         let (ncr3, neip, nfl, nregs, nsegs, nldt);
         if new32 {
             ncr3 = rd32(self, bus, 0x1C)?;
@@ -1107,11 +1039,7 @@ impl Cpu {
         // LDT
         let lerr = (nldt & 0xFFFC) as u32;
         if nldt & !3 == 0 {
-            self.ldtr = Seg {
-                sel: nldt,
-                null: true,
-                ..Seg::default()
-            };
+            self.ldtr = Seg { sel: nldt, null: true, ..Seg::default() };
         } else {
             if nldt & 4 != 0 {
                 return Err(ts_fault(lerr));
@@ -1164,13 +1092,7 @@ impl Cpu {
             for s in [ES, DS, FS, GS] {
                 let v = nsegs[s];
                 if v & !3 == 0 {
-                    self.seg[s] = Seg {
-                        sel: v,
-                        null: true,
-                        rd: false,
-                        wr: false,
-                        ..Seg::default()
-                    };
+                    self.seg[s] = Seg { sel: v, null: true, rd: false, wr: false, ..Seg::default() };
                     continue;
                 }
                 let e = (v & 0xFFFC) as u32;
@@ -1190,11 +1112,7 @@ impl Cpu {
         }
         if let Some(e) = err {
             let big = self.tr.ar & 0x08 != 0;
-            if big {
-                self.push32(bus, e)?
-            } else {
-                self.push16(bus, e as u16)?
-            }
+            if big { self.push32(bus, e)? } else { self.push16(bus, e as u16)? }
         }
         if self.eip > self.seg[CS].limit {
             return Err(gp(0));
@@ -1207,11 +1125,7 @@ impl Cpu {
     pub(crate) fn lldt(&mut self, bus: &mut Bus, sel: u16) -> R<()> {
         let err = (sel & 0xFFFC) as u32;
         if sel & !3 == 0 {
-            self.ldtr = Seg {
-                sel,
-                null: true,
-                ..Seg::default()
-            };
+            self.ldtr = Seg { sel, null: true, ..Seg::default() };
             return Ok(());
         }
         if sel & 4 != 0 {
@@ -1256,9 +1170,7 @@ impl Cpu {
         if sel & !3 == 0 {
             return false;
         }
-        let Ok((lo, hi)) = self.read_desc(bus, sel) else {
-            return false;
-        };
+        let Ok((lo, hi)) = self.read_desc(bus, sel) else { return false };
         let sg = desc_to_seg(sel, lo, hi);
         if sg.ar & 0x10 == 0 {
             return false;
@@ -1291,11 +1203,7 @@ impl Cpu {
         if !conforming && sg.dpl() < self.cpl.max((sel & 3) as u8) {
             return None;
         }
-        if lsl {
-            Some(sg.limit)
-        } else {
-            Some(hi & 0x00FF_FF00)
-        }
+        if lsl { Some(sg.limit) } else { Some(hi & 0x00FF_FF00) }
     }
 
     /// I/O permission check for IN/OUT/INS/OUTS.

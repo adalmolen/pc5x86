@@ -78,8 +78,7 @@ fn parse_args() -> Args {
     };
     let mut it = std::env::args().skip(1);
     // paths on the command line are relative to the current directory
-    let abs =
-        |p: String| -> PathBuf { std::path::absolute(&p).unwrap_or_else(|_| PathBuf::from(p)) };
+    let abs = |p: String| -> PathBuf { std::path::absolute(&p).unwrap_or_else(|_| PathBuf::from(p)) };
     while let Some(s) = it.next() {
         let mut val = || it.next().unwrap_or_else(|| usage());
         match s.as_str() {
@@ -103,28 +102,21 @@ fn parse_args() -> Args {
             "--type" => {
                 let v = val();
                 let (t, txt) = v.split_once(':').unwrap_or(("0", &v));
-                a.type_text
-                    .push((t.parse().unwrap_or(0.0), txt.replace('^', "\n")));
+                a.type_text.push((t.parse().unwrap_or(0.0), txt.replace('^', "\n")));
             }
             "--mouse" => {
                 let v = val();
                 if let Some((t, rest)) = v.split_once(':') {
                     let f: Vec<&str> = rest.split(',').collect();
-                    let n = |i: usize| {
-                        f.get(i)
-                            .and_then(|x| x.trim().parse::<f64>().ok())
-                            .unwrap_or(0.0)
-                    };
-                    a.mouse_moves
-                        .push((t.parse().unwrap_or(0.0), n(0), n(1), n(2) as u8));
+                    let n = |i: usize| f.get(i).and_then(|x| x.trim().parse::<f64>().ok()).unwrap_or(0.0);
+                    a.mouse_moves.push((t.parse().unwrap_or(0.0), n(0), n(1), n(2) as u8));
                 }
             }
             "--floppy-at" => {
                 // "seconds:image" - change the diskette in headless runs
                 let v = val();
                 if let Some((t, p)) = v.split_once(':') {
-                    a.floppy_at
-                        .push((t.parse().unwrap_or(0.0), abs(p.to_string())));
+                    a.floppy_at.push((t.parse().unwrap_or(0.0), abs(p.to_string())));
                 }
             }
             "--screenshot" => a.screenshot = Some(val().into()),
@@ -150,14 +142,7 @@ fn parse_args() -> Args {
 }
 
 fn save_ppm(m: &mut Machine, path: &std::path::Path) {
-    let mut f = dev::vga::Frame {
-        width: 0,
-        height: 0,
-        pixels: Vec::new(),
-        blank: false,
-        standby: false,
-        text: false,
-    };
+    let mut f = dev::vga::Frame { width: 0, height: 0, pixels: Vec::new(), blank: false, standby: false, text: false };
     m.bus.dev.vga.render(&mut f);
     let mut out = format!("P6\n{} {}\n255\n", f.width, f.height).into_bytes();
     for p in f.pixels {
@@ -190,16 +175,9 @@ fn save_wav(samples: &[f32], path: &std::path::Path) {
 fn main() {
     let args = parse_args();
     let base = config::data_dir();
-    let cfg_path = args
-        .config
-        .clone()
-        .unwrap_or_else(|| base.join("pc5x86.toml"));
+    let cfg_path = args.config.clone().unwrap_or_else(|| base.join("pc5x86.toml"));
     let base = cfg_path.parent().map(|p| p.to_path_buf()).unwrap_or(base);
-    let mut cfg = if args.headless && args.config.is_none() {
-        Config::default()
-    } else {
-        Config::load_or_create(&cfg_path)
-    };
+    let mut cfg = if args.headless && args.config.is_none() { Config::default() } else { Config::load_or_create(&cfg_path) };
     if let Some(p) = &args.floppy_a {
         cfg.floppy_a = p.to_string_lossy().to_string();
     }
@@ -309,15 +287,7 @@ fn main() {
                 let p = &m.bus.dev.pic;
                 eprintln!(
                     "t={:.1}s cs:eip={:04X}:{:08X} vm={} if={} ticks={:02X?} pic m irr {:02X} isr {:02X} imr {:02X}",
-                    t as f64 / 1e9,
-                    m.cpu.seg[cpu::CS].sel,
-                    m.cpu.eip,
-                    m.cpu.eflags >> 17 & 1,
-                    m.cpu.eflags >> 9 & 1,
-                    &m.bus.ram[0x46C..0x46F],
-                    p.m.irr,
-                    p.m.isr,
-                    p.m.imr
+                    t as f64 / 1e9, m.cpu.seg[cpu::CS].sel, m.cpu.eip, m.cpu.eflags >> 17 & 1, m.cpu.eflags >> 9 & 1, &m.bus.ram[0x46C..0x46F], p.m.irr, p.m.isr, p.m.imr
                 );
             }
             if args.wav.is_some() {
@@ -346,32 +316,11 @@ fn main() {
             let p = &m.bus.dev.pic;
             eprintln!(
                 "flags {:08X}  PIC master irr {:02X} isr {:02X} imr {:02X}  slave irr {:02X} isr {:02X} imr {:02X}",
-                m.cpu.get_flags(),
-                p.m.irr,
-                p.m.isr,
-                p.m.imr,
-                p.s.irr,
-                p.s.isr,
-                p.s.imr
+                m.cpu.get_flags(), p.m.irr, p.m.isr, p.m.imr, p.s.irr, p.s.isr, p.s.imr
             );
             let r = &m.bus.ram;
-            let v = |n: usize| {
-                format!(
-                    "{:04X}:{:04X}",
-                    u16::from_le_bytes([r[n * 4 + 2], r[n * 4 + 3]]),
-                    u16::from_le_bytes([r[n * 4], r[n * 4 + 1]])
-                )
-            };
-            eprintln!(
-                "INT 08 {}  INT 1C {}  INT 72 {}  ticks {:02X?}  PIT0 mode {} reload {} counting {}",
-                v(8),
-                v(0x1C),
-                v(0x72),
-                &r[0x46C..0x470],
-                m.bus.dev.pit.ch[0].mode,
-                m.bus.dev.pit.ch[0].reload,
-                m.bus.dev.pit.ch[0].counting
-            );
+            let v = |n: usize| format!("{:04X}:{:04X}", u16::from_le_bytes([r[n * 4 + 2], r[n * 4 + 3]]), u16::from_le_bytes([r[n * 4], r[n * 4 + 1]]));
+            eprintln!("INT 08 {}  INT 1C {}  INT 72 {}  ticks {:02X?}  PIT0 mode {} reload {} counting {}", v(8), v(0x1C), v(0x72), &r[0x46C..0x470], m.bus.dev.pit.ch[0].mode, m.bus.dev.pit.ch[0].reload, m.bus.dev.pit.ch[0].counting);
             let base = m.cpu.seg[cpu::CS].base.wrapping_add(m.cpu.eip) as usize;
             if base + 32 < m.bus.ram.len() {
                 eprintln!("code {:02X?}", &m.bus.ram[base..base + 32]);

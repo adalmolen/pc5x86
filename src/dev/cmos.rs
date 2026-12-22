@@ -36,15 +36,7 @@ impl Cmos {
         if let Some(s) = saved.filter(|_| valid) {
             ram.copy_from_slice(s);
         }
-        let mut c = Cmos {
-            ram,
-            index: 0,
-            nmi_disabled: false,
-            base: hosttime::local_now(),
-            now: 0,
-            next_periodic: 0,
-            last_second: 0,
-        };
+        let mut c = Cmos { ram, index: 0, nmi_disabled: false, base: hosttime::local_now(), now: 0, next_periodic: 0, last_second: 0 };
         if !valid || !c.options_valid() {
             c.load_defaults();
         }
@@ -70,9 +62,7 @@ impl Cmos {
     }
 
     fn options_sum(&self) -> u8 {
-        self.ram[OPT_BOOT..OPT_SUM]
-            .iter()
-            .fold(0x5Au8, |a, &b| a.wrapping_add(b))
+        self.ram[OPT_BOOT..OPT_SUM].iter().fold(0x5Au8, |a, &b| a.wrapping_add(b))
     }
 
     pub fn fix_options_sum(&mut self) {
@@ -118,19 +108,11 @@ impl Cmos {
     }
 
     fn enc(&self, v: i64) -> u8 {
-        if self.ram[0x0B] & 0x04 != 0 {
-            v as u8
-        } else {
-            bcd(v)
-        }
+        if self.ram[0x0B] & 0x04 != 0 { v as u8 } else { bcd(v) }
     }
 
     fn dec(&self, v: u8) -> i64 {
-        if self.ram[0x0B] & 0x04 != 0 {
-            v as i64
-        } else {
-            ((v >> 4) * 10 + (v & 15)) as i64
-        }
+        if self.ram[0x0B] & 0x04 != 0 { v as i64 } else { ((v >> 4) * 10 + (v & 15)) as i64 }
     }
 
     pub fn read_data(&mut self) -> u8 {
@@ -155,11 +137,7 @@ impl Cmos {
             0x0A => {
                 // update in progress during the last 244 us of each second
                 let frac = self.now % 1_000_000_000;
-                let uip = if frac >= 1_000_000_000 - 244_000 {
-                    0x80
-                } else {
-                    0
-                };
+                let uip = if frac >= 1_000_000_000 - 244_000 { 0x80 } else { 0 };
                 (self.ram[0x0A] & 0x7F) | uip
             }
             0x0C => {
@@ -177,32 +155,19 @@ impl Cmos {
             0x00 | 0x02 | 0x04 | 0x07 | 0x08 | 0x09 | 0x32 => {
                 let (y, mo, d, h, mi, s, _) = hosttime::split(self.time());
                 let mut f = [y, mo, d, h, mi, s];
-                let val = self.dec(
-                    v & if i == 4 && self.ram[0x0B] & 2 == 0 {
-                        0x7F
-                    } else {
-                        0xFF
-                    },
-                );
+                let val = self.dec(v & if i == 4 && self.ram[0x0B] & 2 == 0 { 0x7F } else { 0xFF });
                 match i {
                     0x00 => f[5] = val.min(59),
                     0x02 => f[4] = val.min(59),
                     0x04 => {
-                        f[3] = if self.ram[0x0B] & 2 != 0 {
-                            val.min(23)
-                        } else {
-                            (val % 12) + if v & 0x80 != 0 { 12 } else { 0 }
-                        }
+                        f[3] = if self.ram[0x0B] & 2 != 0 { val.min(23) } else { (val % 12) + if v & 0x80 != 0 { 12 } else { 0 } }
                     }
                     0x07 => f[2] = val.clamp(1, 31),
                     0x08 => f[1] = val.clamp(1, 12),
                     0x09 => f[0] = (y / 100) * 100 + val,
                     _ => f[0] = val * 100 + y % 100,
                 }
-                let t = hosttime::days_from_civil(f[0], f[1], f[2]) * 86400
-                    + f[3] * 3600
-                    + f[4] * 60
-                    + f[5];
+                let t = hosttime::days_from_civil(f[0], f[1], f[2]) * 86400 + f[3] * 3600 + f[4] * 60 + f[5];
                 self.base += t - self.time();
             }
             0x0A => self.ram[0x0A] = v & 0x7F,
@@ -241,8 +206,7 @@ impl Cmos {
                 irq = true;
             }
             let (_, _, _, h, mi, s, _) = hosttime::split(sec);
-            let m =
-                |reg: usize, v: i64| self.ram[reg] & 0xC0 == 0xC0 || self.ram[reg] == self.enc(v);
+            let m = |reg: usize, v: i64| self.ram[reg] & 0xC0 == 0xC0 || self.ram[reg] == self.enc(v);
             if m(0x01, s) && m(0x03, mi) && m(0x05, h) {
                 self.ram[0x0C] |= 0x20;
                 if b & 0x20 != 0 {
@@ -262,10 +226,6 @@ impl Cmos {
             return u64::MAX;
         }
         let next_sec = (self.now / 1_000_000_000 + 1) * 1_000_000_000;
-        if self.ram[0x0B] & 0x40 != 0 && self.next_periodic != 0 {
-            self.next_periodic.min(next_sec)
-        } else {
-            next_sec
-        }
+        if self.ram[0x0B] & 0x40 != 0 && self.next_periodic != 0 { self.next_periodic.min(next_sec) } else { next_sec }
     }
 }

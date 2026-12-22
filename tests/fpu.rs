@@ -23,10 +23,7 @@ fn ulps(a: [u8; 10], b: [u8; 10]) -> u128 {
     let key = |v: [u8; 10]| -> (bool, i128) {
         let man = u64::from_le_bytes(v[..8].try_into().unwrap()) as i128;
         let se = u16::from_le_bytes([v[8], v[9]]);
-        (
-            se & 0x8000 != 0,
-            ((se & 0x7FFF) as i128) << 63 | (man & 0x7FFF_FFFF_FFFF_FFFF),
-        )
+        (se & 0x8000 != 0, ((se & 0x7FFF) as i128) << 63 | (man & 0x7FFF_FFFF_FFFF_FFFF))
     };
     let (sa, ka) = key(a);
     let (sb, kb) = key(b);
@@ -79,11 +76,7 @@ fn run(op: &str, x: [u8; 10], y: Option<[u8; 10]>) -> [u8; 10] {
 
 #[test]
 fn transcendental_vectors() {
-    let data = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/data/trans_vectors.txt"
-    ))
-    .unwrap();
+    let data = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/trans_vectors.txt")).unwrap();
     let (mut n, mut exact, mut bad) = (0, 0, 0);
     for line in data.lines() {
         let f: Vec<&str> = line.split_whitespace().collect();

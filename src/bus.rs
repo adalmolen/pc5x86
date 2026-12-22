@@ -93,9 +93,7 @@ impl Bus {
             0xC_0000..=0xC_7FFF => self.vgarom[(a - 0xC_0000) as usize],
             0xE_0000..=0xF_FFFF => self.sysrom[(a - 0xE_0000) as usize],
             0xFFFE_0000..=0xFFFF_FFFF => self.sysrom[(a - 0xFFFE_0000) as usize],
-            _ if (LFB_BASE..LFB_BASE + 0x40_0000).contains(&a) => {
-                self.dev.vga.lfb_read(a - LFB_BASE)
-            }
+            _ if (LFB_BASE..LFB_BASE + 0x40_0000).contains(&a) => self.dev.vga.lfb_read(a - LFB_BASE),
             _ => 0xFF,
         }
     }
@@ -120,9 +118,7 @@ impl Bus {
     fn write_slow(&mut self, a: u32, v: u8) {
         match a {
             0xA_0000..=0xB_FFFF => self.dev.vga.mem_write(a, v),
-            _ if (LFB_BASE..LFB_BASE + 0x40_0000).contains(&a) => {
-                self.dev.vga.lfb_write(a - LFB_BASE, v)
-            }
+            _ if (LFB_BASE..LFB_BASE + 0x40_0000).contains(&a) => self.dev.vga.lfb_write(a - LFB_BASE, v),
             _ => {}
         }
     }
@@ -130,9 +126,7 @@ impl Bus {
     #[inline]
     pub fn read_phys16(&mut self, a: u32) -> u16 {
         let i = a as usize;
-        if (a & 0xFFF) <= 0xFFE
-            && (i < 0xA_0000 || (self.flat || i >= 0x10_0000) && i + 1 < self.ram.len())
-        {
+        if (a & 0xFFF) <= 0xFFE && (i < 0xA_0000 || (self.flat || i >= 0x10_0000) && i + 1 < self.ram.len()) {
             return u16::from_le_bytes([self.ram[i], self.ram[i + 1]]);
         }
         self.read_phys8(a) as u16 | (self.read_phys8(a.wrapping_add(1)) as u16) << 8
@@ -140,24 +134,15 @@ impl Bus {
     #[inline]
     pub fn read_phys32(&mut self, a: u32) -> u32 {
         let i = a as usize;
-        if (a & 0xFFF) <= 0xFFC
-            && (i + 3 < 0xA_0000 || (self.flat || i >= 0x10_0000) && i + 3 < self.ram.len())
-        {
-            return u32::from_le_bytes([
-                self.ram[i],
-                self.ram[i + 1],
-                self.ram[i + 2],
-                self.ram[i + 3],
-            ]);
+        if (a & 0xFFF) <= 0xFFC && (i + 3 < 0xA_0000 || (self.flat || i >= 0x10_0000) && i + 3 < self.ram.len()) {
+            return u32::from_le_bytes([self.ram[i], self.ram[i + 1], self.ram[i + 2], self.ram[i + 3]]);
         }
         self.read_phys16(a) as u32 | (self.read_phys16(a.wrapping_add(2)) as u32) << 16
     }
     #[inline]
     pub fn write_phys16(&mut self, a: u32, v: u16) {
         let i = a as usize;
-        if (a & 0xFFF) <= 0xFFE
-            && (i + 1 < 0xA_0000 || (self.flat || i >= 0x10_0000) && i + 1 < self.ram.len())
-        {
+        if (a & 0xFFF) <= 0xFFE && (i + 1 < 0xA_0000 || (self.flat || i >= 0x10_0000) && i + 1 < self.ram.len()) {
             self.ram[i..i + 2].copy_from_slice(&v.to_le_bytes());
             return;
         }
@@ -167,9 +152,7 @@ impl Bus {
     #[inline]
     pub fn write_phys32(&mut self, a: u32, v: u32) {
         let i = a as usize;
-        if (a & 0xFFF) <= 0xFFC
-            && (i + 3 < 0xA_0000 || (self.flat || i >= 0x10_0000) && i + 3 < self.ram.len())
-        {
+        if (a & 0xFFF) <= 0xFFC && (i + 3 < 0xA_0000 || (self.flat || i >= 0x10_0000) && i + 3 < self.ram.len()) {
             self.ram[i..i + 4].copy_from_slice(&v.to_le_bytes());
             return;
         }

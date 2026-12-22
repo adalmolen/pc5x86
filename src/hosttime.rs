@@ -6,10 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Seconds since 1970-01-01 in UTC.
 pub fn unix_now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 #[cfg(unix)]
@@ -32,19 +29,7 @@ mod sys {
         fn localtime_r(t: *const i64, out: *mut Tm) -> *mut Tm;
     }
     pub fn utc_offset(t: i64) -> i64 {
-        let mut tm = Tm {
-            tm_sec: 0,
-            tm_min: 0,
-            tm_hour: 0,
-            tm_mday: 0,
-            tm_mon: 0,
-            tm_year: 0,
-            tm_wday: 0,
-            tm_yday: 0,
-            tm_isdst: 0,
-            tm_gmtoff: 0,
-            tm_zone: std::ptr::null(),
-        };
+        let mut tm = Tm { tm_sec: 0, tm_min: 0, tm_hour: 0, tm_mday: 0, tm_mon: 0, tm_year: 0, tm_wday: 0, tm_yday: 0, tm_isdst: 0, tm_gmtoff: 0, tm_zone: std::ptr::null() };
         // SAFETY: localtime_r only writes into the provided struct
         let r = unsafe { localtime_r(&t, &mut tm) };
         if r.is_null() { 0 } else { tm.tm_gmtoff as i64 }
@@ -78,12 +63,7 @@ mod sys {
             GetLocalTime(&mut l);
             GetSystemTime(&mut u);
         }
-        let secs = |s: &SystemTime| {
-            super::days_from_civil(s.year as i64, s.month as i64, s.day as i64) * 86400
-                + s.hour as i64 * 3600
-                + s.minute as i64 * 60
-                + s.second as i64
-        };
+        let secs = |s: &SystemTime| super::days_from_civil(s.year as i64, s.month as i64, s.day as i64) * 86400 + s.hour as i64 * 3600 + s.minute as i64 * 60 + s.second as i64;
         let d = secs(&l) - secs(&u);
         // round to a quarter of an hour
         (d + 450).div_euclid(900) * 900

@@ -243,7 +243,11 @@ pub fn process(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, sc: u8, _now: u64) -> u
             };
             if side_bit != 0 {
                 if in_f3 {
-                    if brk { f3 &= !side_bit } else { f3 |= side_bit }
+                    if brk {
+                        f3 &= !side_bit
+                    } else {
+                        f3 |= side_bit
+                    }
                 } else if brk {
                     f2 &= !side_bit
                 } else {
@@ -354,11 +358,7 @@ pub fn process(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, sc: u8, _now: u64) -> u
     if !e0 && let Some((nav, digit, ctrlc)) = keypad(k) {
         if alt {
             if digit.is_ascii_digit() {
-                b.kbd.alt_num = b
-                    .kbd
-                    .alt_num
-                    .wrapping_mul(10)
-                    .wrapping_add((digit - b'0') as u16);
+                b.kbd.alt_num = b.kbd.alt_num.wrapping_mul(10).wrapping_add((digit - b'0') as u16);
             }
             return 0;
         }
@@ -422,12 +422,7 @@ pub fn process(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, sc: u8, _now: u64) -> u
     };
     let ch_ = (code & 0xFF) as u8;
     if f1 & 0x40 != 0 && !alt && !ctrl && ch_.is_ascii_alphabetic() {
-        code = (code & 0xFF00)
-            | if shift {
-                ch_.to_ascii_lowercase()
-            } else {
-                ch_.to_ascii_uppercase()
-            } as u16;
+        code = (code & 0xFF00) | if shift { ch_.to_ascii_lowercase() } else { ch_.to_ascii_uppercase() } as u16;
     }
     if code != 0 {
         put(c, bus, code);

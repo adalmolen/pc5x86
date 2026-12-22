@@ -54,10 +54,7 @@ struct Entry {
 }
 
 fn dos_time(t: SystemTime) -> (u16, u16) {
-    let unix = t
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
+    let unix = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let (y, mo, d, h, mi, s, _) = crate::hosttime::split(unix + crate::hosttime::utc_offset(unix));
     let y = (y - 1980).clamp(0, 127) as u16;
     let date = (y << 9) | ((mo as u16) << 5) | d as u16;
@@ -102,10 +99,7 @@ fn make_83(name: &str, used: &mut HashSet<[u8; 11]>) -> [u8; 11] {
     };
     let b = clean_part(base, 8);
     let e = clean_part(ext, 3);
-    let exact = name.len() <= 12
-        && b.len() == base.len()
-        && e.len() == ext.len()
-        && b.eq_ignore_ascii_case(base);
+    let exact = name.len() <= 12 && b.len() == base.len() && e.len() == ext.len() && b.eq_ignore_ascii_case(base);
     let fmt = |b: &str, e: &str| {
         let mut n = [b' '; 11];
         for (i, c) in b.bytes().take(8).enumerate() {
@@ -137,11 +131,7 @@ fn make_83(name: &str, used: &mut HashSet<[u8; 11]>) -> [u8; 11] {
 fn name83_to_string(n: &[u8]) -> String {
     let base = String::from_utf8_lossy(&n[0..8]).trim_end().to_string();
     let ext = String::from_utf8_lossy(&n[8..11]).trim_end().to_string();
-    if ext.is_empty() {
-        base
-    } else {
-        format!("{}.{}", base, ext)
-    }
+    if ext.is_empty() { base } else { format!("{}.{}", base, ext) }
 }
 
 impl HostFs {
@@ -191,13 +181,7 @@ impl HostFs {
         // allocate clusters and lay out data
         let mut next_cluster = 2u32;
         let max_cluster = fs.cluster_count() + 1;
-        Self::allocate(
-            &mut tree,
-            &mut next_cluster,
-            max_cluster,
-            fs.spc,
-            &mut fs.skipped,
-        );
+        Self::allocate(&mut tree, &mut next_cluster, max_cluster, fs.spc, &mut fs.skipped);
         let mut fat = vec![0u16; (max_cluster + 1) as usize];
         fat[0] = 0xFFF8;
         fat[1] = 0xFFFF;
@@ -220,15 +204,7 @@ impl HostFs {
     }
 
     fn content_bytes(list: &[Entry]) -> u64 {
-        list.iter()
-            .map(|e| {
-                if e.is_dir {
-                    8192 + Self::content_bytes(&e.children)
-                } else {
-                    e.size as u64 + 4096
-                }
-            })
-            .sum()
+        list.iter().map(|e| if e.is_dir { 8192 + Self::content_bytes(&e.children) } else { e.size as u64 + 4096 }).sum()
     }
 
     fn scan(dir: &Path, skipped: &mut Vec<String>, depth: u32) -> std::io::Result<Vec<Entry>> {
@@ -248,29 +224,13 @@ impl HostFs {
             let host = it.path();
             if md.is_dir() {
                 let children = Self::scan(&host, skipped, depth + 1)?;
-                out.push(Entry {
-                    name83: make_83(&name, &mut used),
-                    host,
-                    is_dir: true,
-                    size: 0,
-                    mtime: md.modified().unwrap_or(SystemTime::now()),
-                    children,
-                    cluster: 0,
-                });
+                out.push(Entry { name83: make_83(&name, &mut used), host, is_dir: true, size: 0, mtime: md.modified().unwrap_or(SystemTime::now()), children, cluster: 0 });
             } else if md.is_file() {
                 if md.len() > u32::MAX as u64 / 2 {
                     skipped.push(name);
                     continue;
                 }
-                out.push(Entry {
-                    name83: make_83(&name, &mut used),
-                    host,
-                    is_dir: false,
-                    size: md.len() as u32,
-                    mtime: md.modified().unwrap_or(SystemTime::now()),
-                    children: Vec::new(),
-                    cluster: 0,
-                });
+                out.push(Entry { name83: make_83(&name, &mut used), host, is_dir: false, size: md.len() as u32, mtime: md.modified().unwrap_or(SystemTime::now()), children: Vec::new(), cluster: 0 });
             }
         }
         Ok(out)
@@ -289,22 +249,12 @@ impl HostFs {
         self.data_lba() + (c - 2) * self.spc
     }
 
-    fn allocate(
-        list: &mut Vec<Entry>,
-        next: &mut u32,
-        max: u32,
-        spc: u32,
-        skipped: &mut Vec<String>,
-    ) {
+    fn allocate(list: &mut Vec<Entry>, next: &mut u32, max: u32, spc: u32, skipped: &mut Vec<String>) {
         let csize = spc * 512;
         let mut i = 0;
         while i < list.len() {
             let e = &mut list[i];
-            let need = if e.is_dir {
-                ((e.children.len() as u32 + 2) * 32).div_ceil(csize).max(1)
-            } else {
-                e.size.div_ceil(csize)
-            };
+            let need = if e.is_dir { ((e.children.len() as u32 + 2) * 32).div_ceil(csize).max(1) } else { e.size.div_ceil(csize) };
             if *next + need > max + 1 {
                 skipped.push(e.host.to_string_lossy().to_string());
                 list.remove(i);
@@ -376,10 +326,7 @@ impl HostFs {
         b[43..54].copy_from_slice(b"HOST       ");
         b[54..62].copy_from_slice(b"FAT16   ");
         // boot code: print the message and wait for a key, then INT 18h
-        let code: [u8; 20] = [
-            0xFA, 0x31, 0xC0, 0x8E, 0xD8, 0xBE, 0x00, 0x00, 0xFB, 0xAC, 0x08, 0xC0, 0x74, 0x06,
-            0xB4, 0x0E, 0xCD, 0x10, 0xEB, 0xF5,
-        ];
+        let code: [u8; 20] = [0xFA, 0x31, 0xC0, 0x8E, 0xD8, 0xBE, 0x00, 0x00, 0xFB, 0xAC, 0x08, 0xC0, 0x74, 0x06, 0xB4, 0x0E, 0xCD, 0x10, 0xEB, 0xF5];
         b[62..82].copy_from_slice(&code);
         let tail: [u8; 6] = [0x31, 0xC0, 0xCD, 0x16, 0xCD, 0x18];
         b[82..88].copy_from_slice(&tail);
@@ -391,14 +338,7 @@ impl HostFs {
         img.write(PART_LBA as u64 * 512, &bb);
     }
 
-    fn dir_entry(
-        buf: &mut [u8],
-        name: &[u8; 11],
-        attr: u8,
-        cluster: u32,
-        size: u32,
-        mtime: SystemTime,
-    ) {
+    fn dir_entry(buf: &mut [u8], name: &[u8; 11], attr: u8, cluster: u32, size: u32, mtime: SystemTime) {
         buf[0..11].copy_from_slice(name);
         buf[11] = attr;
         let (t, d) = dos_time(mtime);
@@ -408,32 +348,15 @@ impl HostFs {
         buf[28..32].copy_from_slice(&size.to_le_bytes());
     }
 
-    fn write_tree(
-        &mut self,
-        img: &mut Sparse,
-        fat: &mut [u16],
-        list: &[Entry],
-        dir_cluster: u32,
-        dos_dir: &str,
-        host_dir: PathBuf,
-    ) {
+    fn write_tree(&mut self, img: &mut Sparse, fat: &mut [u16], list: &[Entry], dir_cluster: u32, dos_dir: &str, host_dir: PathBuf) {
         let csize = (self.spc * 512) as usize;
         // directory area for this directory
         let (dir_off, mut slot) = if dir_cluster == 0 {
-            (
-                ((PART_LBA + self.reserved + 2 * self.fat_sectors) as u64 * 512) as usize,
-                0usize,
-            )
+            (((PART_LBA + self.reserved + 2 * self.fat_sectors) as u64 * 512) as usize, 0usize)
         } else {
             (self.cluster_lba(dir_cluster) as usize * 512, 2usize)
         };
-        let put = |img: &mut Sparse,
-                   off: usize,
-                   name: &[u8; 11],
-                   attr: u8,
-                   cl: u32,
-                   size: u32,
-                   t: SystemTime| {
+        let put = |img: &mut Sparse, off: usize, name: &[u8; 11], attr: u8, cl: u32, size: u32, t: SystemTime| {
             let mut e = [0u8; 32];
             Self::dir_entry(&mut e, name, attr, cl, size, t);
             img.write(off as u64, &e);
@@ -451,16 +374,10 @@ impl HostFs {
             }
             let eo = dir_off + slot * 32;
             let name = name83_to_string(&e.name83);
-            let dos_path = if dos_dir.is_empty() {
-                name.clone()
-            } else {
-                format!("{}\\{}", dos_dir, name)
-            };
+            let dos_path = if dos_dir.is_empty() { name.clone() } else { format!("{}\\{}", dos_dir, name) };
             if e.is_dir {
                 put(img, eo, &e.name83, 0x10, e.cluster, 0, e.mtime);
-                let n = ((e.children.len() as u32 + 2) * 32)
-                    .div_ceil(csize as u32)
-                    .max(1);
+                let n = ((e.children.len() as u32 + 2) * 32).div_ceil(csize as u32).max(1);
                 Self::chain(fat, e.cluster, n);
                 // dot entries
                 let d = self.cluster_lba(e.cluster) as usize * 512;
@@ -481,13 +398,7 @@ impl HostFs {
                 let md = std::fs::metadata(&e.host).ok();
                 self.files.insert(
                     dos_path,
-                    Known {
-                        host: e.host.clone(),
-                        hash: hash_bytes(&data[..size as usize]),
-                        size,
-                        host_mtime: md.as_ref().and_then(|m| m.modified().ok()),
-                        host_size: md.map(|m| m.len()).unwrap_or(0),
-                    },
+                    Known { host: e.host.clone(), hash: hash_bytes(&data[..size as usize]), size, host_mtime: md.as_ref().and_then(|m| m.modified().ok()), host_size: md.map(|m| m.len()).unwrap_or(0) },
                 );
             }
             slot += 1;
@@ -508,18 +419,10 @@ impl HostFs {
     fn read_fat(&self, disk: &mut Disk) -> Vec<u16> {
         let mut raw = vec![0u8; (self.fat_sectors * 512) as usize];
         disk.read(PART_LBA + self.reserved, &mut raw);
-        raw.chunks(2)
-            .map(|c| u16::from_le_bytes([c[0], c[1]]))
-            .collect()
+        raw.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect()
     }
 
-    fn read_chain(
-        &self,
-        disk: &mut Disk,
-        fat: &[u16],
-        start: u32,
-        limit_bytes: Option<u32>,
-    ) -> Vec<u8> {
+    fn read_chain(&self, disk: &mut Disk, fat: &[u16], start: u32, limit_bytes: Option<u32>) -> Vec<u8> {
         let csize = (self.spc * 512) as usize;
         let mut out = Vec::new();
         let mut c = start;
@@ -542,16 +445,7 @@ impl HostFs {
         out
     }
 
-    fn walk(
-        &self,
-        disk: &mut Disk,
-        fat: &[u16],
-        dir_cluster: u32,
-        prefix: &str,
-        files: &mut Vec<(String, u32, u32)>,
-        dirs: &mut Vec<String>,
-        depth: u32,
-    ) {
+    fn walk(&self, disk: &mut Disk, fat: &[u16], dir_cluster: u32, prefix: &str, files: &mut Vec<(String, u32, u32)>, dirs: &mut Vec<String>, depth: u32) {
         if depth > 32 {
             return;
         }
@@ -578,11 +472,7 @@ impl HostFs {
             if name.is_empty() || name.contains(['/', '\\', ':', '\0']) || name == ".." {
                 continue;
             }
-            let path = if prefix.is_empty() {
-                name
-            } else {
-                format!("{}\\{}", prefix, name)
-            };
+            let path = if prefix.is_empty() { name } else { format!("{}\\{}", prefix, name) };
             let cl = u16::from_le_bytes([e[26], e[27]]) as u32;
             let size = u32::from_le_bytes([e[28], e[29], e[30], e[31]]);
             if e[11] & 0x10 != 0 {
@@ -639,11 +529,7 @@ impl HostFs {
         let mut present = HashSet::new();
         for (path, cl, size) in &files {
             present.insert(path.clone());
-            let data = if *size == 0 {
-                Vec::new()
-            } else {
-                self.read_chain(disk, &fat, *cl, Some(*size))
-            };
+            let data = if *size == 0 { Vec::new() } else { self.read_chain(disk, &fat, *cl, Some(*size)) };
             if data.len() != *size as usize {
                 continue; // chain still being written
             }
@@ -652,52 +538,28 @@ impl HostFs {
             match known {
                 Some(k) if k.hash == h && k.size == *size => {}
                 _ => {
-                    let host = known
-                        .map(|k| k.host)
-                        .unwrap_or_else(|| self.host_path_for(path));
+                    let host = known.map(|k| k.host).unwrap_or_else(|| self.host_path_for(path));
                     if std::fs::write(&host, &data).is_ok() {
                         self.log.push(format!("write {}", host.display()));
                         let md = std::fs::metadata(&host).ok();
-                        self.files.insert(
-                            path.clone(),
-                            Known {
-                                host,
-                                hash: h,
-                                size: *size,
-                                host_mtime: md.as_ref().and_then(|m| m.modified().ok()),
-                                host_size: md.map(|m| m.len()).unwrap_or(0),
-                            },
-                        );
+                        self.files.insert(path.clone(), Known { host, hash: h, size: *size, host_mtime: md.as_ref().and_then(|m| m.modified().ok()), host_size: md.map(|m| m.len()).unwrap_or(0) });
                     }
                 }
             }
         }
         // deletions
-        let gone: Vec<String> = self
-            .files
-            .keys()
-            .filter(|k| !present.contains(*k))
-            .cloned()
-            .collect();
+        let gone: Vec<String> = self.files.keys().filter(|k| !present.contains(*k)).cloned().collect();
         for g in gone {
             if let Some(k) = self.files.remove(&g) {
                 let md = std::fs::metadata(&k.host).ok();
-                let unchanged = md
-                    .as_ref()
-                    .map(|m| m.len() == k.host_size && m.modified().ok() == k.host_mtime)
-                    .unwrap_or(false);
+                let unchanged = md.as_ref().map(|m| m.len() == k.host_size && m.modified().ok() == k.host_mtime).unwrap_or(false);
                 if unchanged && std::fs::remove_file(&k.host).is_ok() {
                     self.log.push(format!("delete {}", k.host.display()));
                 }
             }
         }
         let dir_set: HashSet<String> = dirs.into_iter().collect();
-        let mut gone_dirs: Vec<String> = self
-            .dirs
-            .keys()
-            .filter(|d| !d.is_empty() && !dir_set.contains(*d))
-            .cloned()
-            .collect();
+        let mut gone_dirs: Vec<String> = self.dirs.keys().filter(|d| !d.is_empty() && !dir_set.contains(*d)).cloned().collect();
         gone_dirs.sort_by_key(|d| std::cmp::Reverse(d.len()));
         for d in gone_dirs {
             if let Some(hp) = self.dirs.remove(&d)

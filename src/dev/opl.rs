@@ -25,15 +25,8 @@ fn tables() -> (&'static [u16; 256], &'static [u16; 256]) {
 }
 
 const MULT: [u32; 16] = [1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 20, 24, 24, 30, 30];
-const KSL_ROM: [u8; 16] = [
-    0, 32, 40, 45, 48, 51, 53, 55, 56, 58, 59, 60, 61, 62, 63, 64,
-];
-const EG_INC: [[u8; 8]; 4] = [
-    [0, 1, 0, 1, 0, 1, 0, 1],
-    [0, 1, 0, 1, 1, 1, 0, 1],
-    [0, 1, 1, 1, 0, 1, 1, 1],
-    [0, 1, 1, 1, 1, 1, 1, 1],
-];
+const KSL_ROM: [u8; 16] = [0, 32, 40, 45, 48, 51, 53, 55, 56, 58, 59, 60, 61, 62, 63, 64];
+const EG_INC: [[u8; 8]; 4] = [[0, 1, 0, 1, 0, 1, 0, 1], [0, 1, 0, 1, 1, 1, 0, 1], [0, 1, 1, 1, 0, 1, 1, 1], [0, 1, 1, 1, 1, 1, 1, 1]];
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum Env {
@@ -116,26 +109,13 @@ impl Default for Opl3 {
 }
 
 fn slot_of(reg: u8) -> Option<usize> {
-    const MAP: [i8; 32] = [
-        0, 1, 2, 3, 4, 5, -1, -1, 6, 7, 8, 9, 10, 11, -1, -1, 12, 13, 14, 15, 16, 17, -1, -1, -1,
-        -1, -1, -1, -1, -1, -1, -1,
-    ];
+    const MAP: [i8; 32] = [0, 1, 2, 3, 4, 5, -1, -1, 6, 7, 8, 9, 10, 11, -1, -1, 12, 13, 14, 15, 16, 17, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1];
     let v = MAP[(reg & 0x1F) as usize];
     if v < 0 { None } else { Some(v as usize) }
 }
 #[allow(dead_code)]
 const SLOT_CH: [usize; 18] = [0, 1, 2, 0, 1, 2, 3, 4, 5, 3, 4, 5, 6, 7, 8, 6, 7, 8];
-const CH_SLOTS: [[usize; 2]; 9] = [
-    [0, 3],
-    [1, 4],
-    [2, 5],
-    [6, 9],
-    [7, 10],
-    [8, 11],
-    [12, 15],
-    [13, 16],
-    [14, 17],
-];
+const CH_SLOTS: [[usize; 2]; 9] = [[0, 3], [1, 4], [2, 5], [6, 9], [7, 10], [8, 11], [12, 15], [13, 16], [14, 17]];
 
 impl Opl3 {
     pub fn new() -> Opl3 {
@@ -214,11 +194,7 @@ impl Opl3 {
 
     pub fn write(&mut self, bank: usize, v: u8) {
         let reg = self.addr[bank];
-        let bank = if self.new3 || (bank == 1 && reg == 0x05) {
-            bank
-        } else {
-            0
-        };
+        let bank = if self.new3 || (bank == 1 && reg == 0x05) { bank } else { 0 };
         self.idle_samples = 0;
         if bank == 0 {
             match reg {
@@ -301,13 +277,7 @@ impl Opl3 {
                         op.rr = v & 0x0F;
                     }
                     _ => {
-                        op.wave = if self.new3 {
-                            v & 7
-                        } else if self.wave_sel {
-                            v & 3
-                        } else {
-                            0
-                        };
+                        op.wave = if self.new3 { v & 7 } else if self.wave_sel { v & 3 } else { 0 };
                     }
                 }
             }
@@ -378,12 +348,7 @@ impl Opl3 {
     fn eg_step(&mut self, slot: usize, ch: &Ch) {
         let counter = self.eg_counter;
         let op = &mut self.ops[slot];
-        let ksrv = ((ch.block as u32) << 1)
-            | if self.nts {
-                (ch.fnum >> 8) as u32 & 1
-            } else {
-                (ch.fnum >> 9) as u32 & 1
-            };
+        let ksrv = ((ch.block as u32) << 1) | if self.nts { (ch.fnum >> 8) as u32 & 1 } else { (ch.fnum >> 9) as u32 & 1 };
         let ksr_add = if op.ksr { ksrv } else { ksrv >> 2 };
         let r = match op.env {
             Env::Attack => op.ar,
@@ -433,11 +398,7 @@ impl Opl3 {
             }
             Env::Decay => {
                 op.eg += inc;
-                let sl = if op.sl == 15 {
-                    31 * 16
-                } else {
-                    op.sl as i32 * 16
-                };
+                let sl = if op.sl == 15 { 31 * 16 } else { op.sl as i32 * 16 };
                 if op.eg >= sl {
                     op.eg = sl.min(511);
                     op.env = Env::Sustain;
@@ -457,11 +418,7 @@ impl Opl3 {
         let lvl: u32 = match wave {
             0 => {
                 neg = p & 0x200 != 0;
-                if p & 0x100 != 0 {
-                    logsin[(!p & 0xFF) as usize] as u32
-                } else {
-                    logsin[(p & 0xFF) as usize] as u32
-                }
+                if p & 0x100 != 0 { logsin[(!p & 0xFF) as usize] as u32 } else { logsin[(p & 0xFF) as usize] as u32 }
             }
             1 => {
                 if p & 0x200 != 0 {
@@ -473,18 +430,10 @@ impl Opl3 {
                 }
             }
             2 => {
-                if p & 0x100 != 0 {
-                    logsin[(!p & 0xFF) as usize] as u32
-                } else {
-                    logsin[(p & 0xFF) as usize] as u32
-                }
+                if p & 0x100 != 0 { logsin[(!p & 0xFF) as usize] as u32 } else { logsin[(p & 0xFF) as usize] as u32 }
             }
             3 => {
-                if p & 0x100 != 0 {
-                    0x1000
-                } else {
-                    logsin[(p & 0xFF) as usize] as u32
-                }
+                if p & 0x100 != 0 { 0x1000 } else { logsin[(p & 0xFF) as usize] as u32 }
             }
             4 => {
                 if p & 0x200 != 0 {
@@ -492,11 +441,7 @@ impl Opl3 {
                 } else {
                     neg = p & 0x100 != 0;
                     let q = p << 1;
-                    if q & 0x100 != 0 {
-                        logsin[(!q & 0xFF) as usize] as u32
-                    } else {
-                        logsin[(q & 0xFF) as usize] as u32
-                    }
+                    if q & 0x100 != 0 { logsin[(!q & 0xFF) as usize] as u32 } else { logsin[(q & 0xFF) as usize] as u32 }
                 }
             }
             5 => {
@@ -504,11 +449,7 @@ impl Opl3 {
                     0x1000
                 } else {
                     let q = p << 1;
-                    if q & 0x100 != 0 {
-                        logsin[(!q & 0xFF) as usize] as u32
-                    } else {
-                        logsin[(q & 0xFF) as usize] as u32
-                    }
+                    if q & 0x100 != 0 { logsin[(!q & 0xFF) as usize] as u32 } else { logsin[(q & 0xFF) as usize] as u32 }
                 }
             }
             6 => {
@@ -608,13 +549,7 @@ impl Opl3 {
                 let out = if four {
                     skip[c + 3] = true;
                     let ch2 = self.ch[ci + 3];
-                    let sl = [
-                        CH_SLOTS[c][0],
-                        CH_SLOTS[c][1],
-                        CH_SLOTS[c + 3][0],
-                        CH_SLOTS[c + 3][1],
-                    ]
-                    .map(|x| x + bank * 18);
+                    let sl = [CH_SLOTS[c][0], CH_SLOTS[c][1], CH_SLOTS[c + 3][0], CH_SLOTS[c + 3][1]].map(|x| x + bank * 18);
                     self.run_4op(&sl, &ch, &ch2, am, vib)
                 } else {
                     let [a, b] = CH_SLOTS[c];
@@ -645,18 +580,10 @@ impl Opl3 {
     }
 
     fn run_2op(&mut self, a: usize, b: usize, ch: &Ch, am: u32, vib: i32) -> i32 {
-        if self.ops[a].eg >= 511
-            && self.ops[b].eg >= 511
-            && self.ops[a].key == 0
-            && self.ops[b].key == 0
-        {
+        if self.ops[a].eg >= 511 && self.ops[b].eg >= 511 && self.ops[a].key == 0 && self.ops[b].key == 0 {
             return 0;
         }
-        let fbm = if ch.fb != 0 {
-            (self.ops[a].out + self.ops[a].prev) >> (9 - ch.fb)
-        } else {
-            0
-        };
+        let fbm = if ch.fb != 0 { (self.ops[a].out + self.ops[a].prev) >> (9 - ch.fb) } else { 0 };
         let o1 = self.calc_op(a, ch, am, vib, fbm);
         if ch.cnt {
             let o2 = self.calc_op(b, ch, am, vib, 0);
@@ -667,11 +594,7 @@ impl Opl3 {
     }
 
     fn run_4op(&mut self, s: &[usize; 4], ch: &Ch, ch2: &Ch, am: u32, vib: i32) -> i32 {
-        let fbm = if ch.fb != 0 {
-            (self.ops[s[0]].out + self.ops[s[0]].prev) >> (9 - ch.fb)
-        } else {
-            0
-        };
+        let fbm = if ch.fb != 0 { (self.ops[s[0]].out + self.ops[s[0]].prev) >> (9 - ch.fb) } else { 0 };
         match (ch.cnt, ch2.cnt) {
             (false, false) => {
                 let o1 = self.calc_op(s[0], ch, am, vib, fbm);
@@ -707,25 +630,15 @@ impl Opl3 {
         let ch8 = self.ch[8];
         // bass drum: normal 2 op channel (ignores CNT for output: FM)
         let bd = {
-            let fbm = if ch6.fb != 0 {
-                (self.ops[12].out + self.ops[12].prev) >> (9 - ch6.fb)
-            } else {
-                0
-            };
+            let fbm = if ch6.fb != 0 { (self.ops[12].out + self.ops[12].prev) >> (9 - ch6.fb) } else { 0 };
             let o1 = self.calc_op(12, &ch6, am, vib, fbm);
-            if ch6.cnt {
-                self.calc_op(15, &ch6, am, vib, 0)
-            } else {
-                self.calc_op(15, &ch6, am, vib, o1)
-            }
+            if ch6.cnt { self.calc_op(15, &ch6, am, vib, 0) } else { self.calc_op(15, &ch6, am, vib, o1) }
         };
         // phases for the noise based instruments
         let hh_phase = self.ops[13].phase >> 9;
         let tc_phase = self.ops[17].phase >> 9;
         let b = |v: u32, n: u32| (v >> n) & 1;
-        let rm_xor = (b(hh_phase, 2) ^ b(hh_phase, 7))
-            | (b(hh_phase, 3) ^ b(tc_phase, 5))
-            | (b(tc_phase, 3) ^ b(tc_phase, 5));
+        let rm_xor = (b(hh_phase, 2) ^ b(hh_phase, 7)) | (b(hh_phase, 3) ^ b(tc_phase, 5)) | (b(tc_phase, 3) ^ b(tc_phase, 5));
         let noise = self.noise & 1;
         // advance phase/envelopes and compute outputs with forced phases
         let special = |s: &mut Self, slot: usize, ch: &Ch, ph: u32| -> i32 {

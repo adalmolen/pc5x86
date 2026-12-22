@@ -160,16 +160,8 @@ impl Pic {
             let master = port == 0x20;
             let poll = if master { self.m.poll } else { self.s.poll };
             if poll {
-                if master {
-                    self.m.poll = false
-                } else {
-                    self.s.poll = false
-                }
-                let p = if master {
-                    self.m.pending()
-                } else {
-                    self.s.pending()
-                };
+                if master { self.m.poll = false } else { self.s.poll = false }
+                let p = if master { self.m.pending() } else { self.s.pending() };
                 return match p {
                     Some(irq) => {
                         let c = if master { &mut self.m } else { &mut self.s };
@@ -220,11 +212,7 @@ pub struct PitChannel {
 
 impl PitChannel {
     fn period(&self) -> u32 {
-        if self.reload == 0 {
-            0x10000
-        } else {
-            self.reload
-        }
+        if self.reload == 0 { 0x10000 } else { self.reload }
     }
     fn load(&mut self) {
         self.null_count = false;
@@ -302,11 +290,7 @@ impl PitChannel {
                 self.phase = total % p;
                 let half = p.div_ceil(2);
                 self.out = self.phase < half;
-                self.count = if self.out {
-                    p - 2 * self.phase
-                } else {
-                    p - 2 * (self.phase - half)
-                } & 0xFFFF;
+                self.count = if self.out { p - 2 * self.phase } else { p - 2 * (self.phase - half) } & 0xFFFF;
                 edges
             }
         }
@@ -317,11 +301,7 @@ impl PitChannel {
             3 => {
                 let p = self.period();
                 let half = p.div_ceil(2);
-                let v = if self.phase < half {
-                    p - 2 * self.phase
-                } else {
-                    p - 2 * (self.phase - half)
-                };
+                let v = if self.phase < half { p - 2 * self.phase } else { p - 2 * (self.phase - half) };
                 (v & 0xFFFE) as u16
             }
             _ => self.count as u16,
@@ -342,9 +322,7 @@ impl Default for Pit {
 
 impl Pit {
     pub fn new() -> Pit {
-        let mut p = Pit {
-            ch: Default::default(),
-        };
+        let mut p = Pit { ch: Default::default() };
         p.ch[0].gate = true;
         p.ch[1].gate = true;
         p.ch[2].gate = false;
@@ -371,10 +349,7 @@ impl Pit {
                         }
                         if v & 0x10 == 0 {
                             let ch = &self.ch[k];
-                            let st = (ch.out as u8) << 7
-                                | (ch.null_count as u8) << 6
-                                | ch.access << 4
-                                | ch.mode << 1;
+                            let st = (ch.out as u8) << 7 | (ch.null_count as u8) << 6 | ch.access << 4 | ch.mode << 1;
                             self.ch[k].status_latch = Some(st);
                         }
                     }
@@ -493,3 +468,4 @@ impl Pit {
         ch.gate = g;
     }
 }
+

@@ -62,41 +62,17 @@ fn wav_data_offset(f: &mut File) -> u64 {
 
 impl CdImage {
     pub fn open(path: &Path) -> std::io::Result<CdImage> {
-        let ext = path
-            .extension()
-            .map(|e| e.to_string_lossy().to_ascii_lowercase())
-            .unwrap_or_default();
-        if ext == "cue" {
-            Self::open_cue(path)
-        } else {
-            Self::open_iso(path)
-        }
+        let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        if ext == "cue" { Self::open_cue(path) } else { Self::open_iso(path) }
     }
 
     fn open_iso(path: &Path) -> std::io::Result<CdImage> {
         let f = File::open(path)?;
         let len = f.metadata()?.len();
-        let (sector_size, kind) = if len % 2352 == 0 && len % 2048 != 0 {
-            (2352, TrackKind::Mode1_2352)
-        } else {
-            (2048, TrackKind::Mode1_2048)
-        };
+        let (sector_size, kind) = if len % 2352 == 0 && len % 2048 != 0 { (2352, TrackKind::Mode1_2352) } else { (2048, TrackKind::Mode1_2048) };
         let frames = (len / sector_size as u64) as u32;
-        let t = Track {
-            number: 1,
-            kind,
-            start: 0,
-            length: frames,
-            file: 0,
-            offset: 0,
-            sector_size,
-        };
-        Ok(CdImage {
-            path: path.to_path_buf(),
-            files: vec![f],
-            tracks: vec![t],
-            total: frames,
-        })
+        let t = Track { number: 1, kind, start: 0, length: frames, file: 0, offset: 0, sector_size };
+        Ok(CdImage { path: path.to_path_buf(), files: vec![f], tracks: vec![t], total: frames })
     }
 
     fn open_cue(path: &Path) -> std::io::Result<CdImage> {
@@ -112,11 +88,7 @@ impl CdImage {
             let up = l.to_ascii_uppercase();
             if up.starts_with("FILE") {
                 let name = if let (Some(a), Some(b)) = (l.find('"'), l.rfind('"')) {
-                    if b > a {
-                        l[a + 1..b].to_string()
-                    } else {
-                        String::new()
-                    }
+                    if b > a { l[a + 1..b].to_string() } else { String::new() }
                 } else {
                     l.split_whitespace().nth(1).unwrap_or("").to_string()
                 };
@@ -153,16 +125,11 @@ impl CdImage {
             } else if up.starts_with("INDEX") {
                 let mut it = up.split_whitespace().skip(1);
                 let idx: u32 = it.next().and_then(|v| v.parse().ok()).unwrap_or(1);
-                if let (1, Some(t), Some(f)) =
-                    (idx, raw.last_mut(), it.next().and_then(msf_to_frames))
-                {
+                if let (1, Some(t), Some(f)) = (idx, raw.last_mut(), it.next().and_then(msf_to_frames)) {
                     t.3 = Some(f);
                 }
             } else if up.starts_with("PREGAP")
-                && let (Some(t), Some(f)) = (
-                    raw.last_mut(),
-                    up.split_whitespace().nth(1).and_then(msf_to_frames),
-                )
+                && let (Some(t), Some(f)) = (raw.last_mut(), up.split_whitespace().nth(1).and_then(msf_to_frames))
             {
                 t.4 = f;
             }
@@ -176,11 +143,7 @@ impl CdImage {
         let mut pregaps = 0u32;
         for i in 0..raw.len() {
             let (n, kind, fi, idx1, pregap) = raw[i];
-            let ss = if kind == TrackKind::Mode1_2048 {
-                2048
-            } else {
-                2352
-            };
+            let ss = if kind == TrackKind::Mode1_2048 { 2048 } else { 2352 };
             if fi != cur_file {
                 if cur_file != usize::MAX {
                     // previous file's full length moves the disc position
@@ -193,15 +156,7 @@ impl CdImage {
             let in_file = idx1.unwrap_or(0);
             let start = disc_pos + in_file + pregaps;
             let offset = file_data_off[fi] + in_file as u64 * ss as u64;
-            tracks.push(Track {
-                number: n,
-                kind,
-                start,
-                length: 0,
-                file: fi,
-                offset,
-                sector_size: ss,
-            });
+            tracks.push(Track { number: n, kind, start, length: 0, file: fi, offset, sector_size: ss });
         }
         // lengths
         for i in 0..tracks.len() {
@@ -210,34 +165,23 @@ impl CdImage {
             } else {
                 file_data_off[tracks[i].file] + file_lens[tracks[i].file]
             };
-            tracks[i].length = ((end_in_file.saturating_sub(tracks[i].offset))
-                / tracks[i].sector_size as u64) as u32;
+            tracks[i].length = ((end_in_file.saturating_sub(tracks[i].offset)) / tracks[i].sector_size as u64) as u32;
         }
         let last = tracks.last().map(|t| t.start + t.length).unwrap_or(0);
-        Ok(CdImage {
-            path: path.to_path_buf(),
-            files,
-            tracks,
-            total: last,
-        })
+        Ok(CdImage { path: path.to_path_buf(), files, tracks, total: last })
     }
 
     pub fn track_at(&self, lba: u32) -> Option<&Track> {
-        self.tracks
-            .iter()
-            .find(|t| lba >= t.start && lba < t.start + t.length)
+        self.tracks.iter().find(|t| lba >= t.start && lba < t.start + t.length)
     }
 
     pub fn is_data(&self, lba: u32) -> bool {
-        self.track_at(lba)
-            .is_some_and(|t| t.kind != TrackKind::Audio)
+        self.track_at(lba).is_some_and(|t| t.kind != TrackKind::Audio)
     }
 
     /// Read the 2048 user bytes of a data sector.
     pub fn read_data(&mut self, lba: u32, buf: &mut [u8]) -> bool {
-        let Some(t) = self.track_at(lba) else {
-            return false;
-        };
+        let Some(t) = self.track_at(lba) else { return false };
         let skip = match t.kind {
             TrackKind::Audio => return false,
             TrackKind::Mode1_2048 => 0,
@@ -253,9 +197,7 @@ impl CdImage {
     /// Read a full 2352-byte frame (raw data or audio). 2048-byte images get
     /// a synthesized header.
     pub fn read_raw(&mut self, lba: u32, buf: &mut [u8]) -> bool {
-        let Some(t) = self.track_at(lba) else {
-            return false;
-        };
+        let Some(t) = self.track_at(lba) else { return false };
         if t.sector_size == 2352 {
             let off = t.offset + (lba - t.start) as u64 * 2352;
             let fi = t.file;
@@ -291,9 +233,6 @@ impl CdImage {
     }
 
     pub fn name(&self) -> String {
-        self.path
-            .file_name()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_default()
+        self.path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
     }
 }

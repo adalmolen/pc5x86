@@ -91,11 +91,7 @@ impl Bus {
     fn fdc_irq(&mut self, delay_ms: f64) {
         let now = self.dev.now;
         let fdc = &mut self.dev.fdc;
-        let d = if fdc.authentic {
-            (delay_ms * 1_000_000.0) as u64
-        } else {
-            20_000
-        };
+        let d = if fdc.authentic { (delay_ms * 1_000_000.0) as u64 } else { 20_000 };
         fdc.irq_at = Some(now + d);
         fdc.busy_until = now + d.min(20_000);
     }
@@ -114,11 +110,7 @@ impl Bus {
             }
             0x3F7 => {
                 let d = (self.dev.fdc.dor & 3) as usize;
-                let ch = if d < 2 && (self.dev.fdc.changed[d] || self.dev.floppy[d].is_none()) {
-                    0x80
-                } else {
-                    0x00
-                };
+                let ch = if d < 2 && (self.dev.fdc.changed[d] || self.dev.floppy[d].is_none()) { 0x80 } else { 0x00 };
                 ch | 0x78 | (self.dev.fdc.ccr & 3) << 1 | 1
             }
             _ => 0xFF,
@@ -192,12 +184,7 @@ impl Bus {
                 if self.dev.fdc.pcn[drive] == 0 {
                     st3 |= 0x10;
                 }
-                if drive < 2
-                    && self.dev.floppy[drive]
-                        .as_ref()
-                        .map(|d| d.readonly)
-                        .unwrap_or(false)
-                {
+                if drive < 2 && self.dev.floppy[drive].as_ref().map(|d| d.readonly).unwrap_or(false) {
                     st3 |= 0x40;
                 }
                 self.dev.fdc.result.push_back(st3);
@@ -217,11 +204,7 @@ impl Bus {
             0x08 => match self.dev.fdc.int_pending.pop_front() {
                 Some((st0, pcn)) => {
                     self.dev.fdc.result.push_back(st0);
-                    self.dev.fdc.result.push_back(if st0 & 0xC0 == 0xC0 {
-                        0
-                    } else {
-                        pcn.max(self.dev.fdc.pcn[(st0 & 3) as usize])
-                    });
+                    self.dev.fdc.result.push_back(if st0 & 0xC0 == 0xC0 { 0 } else { pcn.max(self.dev.fdc.pcn[(st0 & 3) as usize]) });
                 }
                 None => self.dev.fdc.result.push_back(0x80),
             },
@@ -230,10 +213,7 @@ impl Bus {
                 let dist = (ncn as i32 - self.dev.fdc.pcn[drive] as i32).unsigned_abs();
                 self.dev.fdc.pcn[drive] = ncn;
                 self.dev.fdc.head[drive] = (c[1] >> 2) & 1;
-                self.dev
-                    .fdc
-                    .int_pending
-                    .push_back((0x20 | drive as u8, ncn));
+                self.dev.fdc.int_pending.push_back((0x20 | drive as u8, ncn));
                 if drive < 2 {
                     if dist > 0 {
                         self.dev.fx.floppy_steps += dist;
@@ -255,9 +235,7 @@ impl Bus {
                 }
                 self.fdc_irq(20.0);
             }
-            0x05 | 0x06 | 0x02 | 0x0C | 0x09 | 0x11 | 0x19 | 0x1D => {
-                self.fdc_rw(c, op == 0x05 || op == 0x09)
-            }
+            0x05 | 0x06 | 0x02 | 0x0C | 0x09 | 0x11 | 0x19 | 0x1D => self.fdc_rw(c, op == 0x05 || op == 0x09),
             0x0D => self.fdc_format(c),
             0x10 => self.dev.fdc.result.push_back(0x90),
             0x13 => self.dev.fdc.config = [c[1], c[2], c[3]],
@@ -268,18 +246,7 @@ impl Bus {
             }
             0x0E => {
                 let f = &self.dev.fdc;
-                let r = [
-                    f.pcn[0],
-                    f.pcn[1],
-                    f.pcn[2],
-                    f.pcn[3],
-                    0xAF,
-                    0x02,
-                    18,
-                    (f.locked as u8) << 7,
-                    f.config[1],
-                    f.config[2],
-                ];
+                let r = [f.pcn[0], f.pcn[1], f.pcn[2], f.pcn[3], 0xAF, 0x02, 18, (f.locked as u8) << 7, f.config[1], f.config[2]];
                 self.dev.fdc.result.extend(r);
             }
             _ => self.dev.fdc.result.push_back(0x80),
@@ -316,20 +283,14 @@ impl Bus {
         let mut tc = false;
         let mut buf = [0u8; 512];
         loop {
-            let lba = self.dev.floppy[drive]
-                .as_ref()
-                .and_then(|d| d.chs_to_lba(cyl, head, sec));
+            let lba = self.dev.floppy[drive].as_ref().and_then(|d| d.chs_to_lba(cyl, head, sec));
             let Some(lba) = lba else {
                 st0 |= 0x40;
                 st1 |= 0x04; // no data
                 break;
             };
             if write {
-                if self.dev.floppy[drive]
-                    .as_ref()
-                    .map(|d| d.readonly)
-                    .unwrap_or(true)
-                {
+                if self.dev.floppy[drive].as_ref().map(|d| d.readonly).unwrap_or(true) {
                     st0 |= 0x40;
                     st1 |= 0x02;
                     break;
@@ -397,11 +358,7 @@ impl Bus {
             st1 &= !0x80;
         }
         self.fdc_result(st0, st1, 0, cyl as u8, head as u8, sec as u8, n);
-        let spt = self.dev.floppy[drive]
-            .as_ref()
-            .map(|d| d.spt)
-            .unwrap_or(18)
-            .max(1) as f64;
+        let spt = self.dev.floppy[drive].as_ref().map(|d| d.spt).unwrap_or(18).max(1) as f64;
         let _ = old_cyl;
         self.dev.fx.floppy_led = self.dev.now + 300_000_000;
         self.dev.fx.floppy_reads += 1;

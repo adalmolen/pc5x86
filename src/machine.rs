@@ -212,10 +212,7 @@ impl Devices {
         }
         if i12 {
             if crate::dev::kbc::trace_kbc() {
-                eprintln!(
-                    "irq12 raised: slave imr {:02X} master imr {:02X}",
-                    self.pic.s.imr, self.pic.m.imr
-                );
+                eprintln!("irq12 raised: slave imr {:02X} master imr {:02X}", self.pic.s.imr, self.pic.m.imr);
             }
             self.pic.raise(12);
             self.int_dirty = true;
@@ -224,11 +221,7 @@ impl Devices {
         // (PIC re-initialised in between) is signalled again after 50 ms.
         if let Some(irq) = self.kbc.obf_irq() {
             let k = if irq == 1 { 0 } else { 1 };
-            let (imr, irr, isr, bit) = if irq == 1 {
-                (self.pic.m.imr, self.pic.m.irr, self.pic.m.isr, 2u8)
-            } else {
-                (self.pic.s.imr, self.pic.s.irr, self.pic.s.isr, 0x10u8)
-            };
+            let (imr, irr, isr, bit) = if irq == 1 { (self.pic.m.imr, self.pic.m.irr, self.pic.m.isr, 2u8) } else { (self.pic.s.imr, self.pic.s.irr, self.pic.s.isr, 0x10u8) };
             if imr & bit == 0 && (irr | isr) & bit == 0 && now - self.kbc.obf_since > 50_000_000 {
                 if self.kbc_stuck[k] == 0 || now - self.kbc_stuck[k] > 50_000_000 {
                     self.kbc_stuck[k] = now;
@@ -287,11 +280,7 @@ impl Devices {
                 Some((a, _tc)) => {
                     let a = a as usize;
                     let v = if ch >= 4 {
-                        if a + 1 < bus_ram.len() {
-                            u16::from_le_bytes([bus_ram[a], bus_ram[a + 1]])
-                        } else {
-                            0
-                        }
+                        if a + 1 < bus_ram.len() { u16::from_le_bytes([bus_ram[a], bus_ram[a + 1]]) } else { 0 }
                     } else if a < bus_ram.len() {
                         bus_ram[a] as u16
                     } else {
@@ -320,12 +309,7 @@ impl Devices {
         // speaker integration and audio
         self.spk_n += 2;
         let c2 = &self.pit.ch[2];
-        if self.port61 & 3 == 3
-            && c2.counting
-            && c2.mode & 3 == 3
-            && c2.reload != 0
-            && c2.reload < 1_193_182 / 14_000
-        {
+        if self.port61 & 3 == 3 && c2.counting && c2.mode & 3 == 3 && c2.reload != 0 && c2.reload < 1_193_182 / 14_000 {
             // A square wave above hearing: the cone just sits at its average
             // position (sampling it at the tick rate would alias it into an
             // audible whistle).
@@ -341,21 +325,14 @@ impl Devices {
     }
 
     fn gen_sample(&mut self) {
-        let spk = if self.spk_n > 0 {
-            self.spk_sum as f32 / self.spk_n as f32
-        } else {
-            0.0
-        };
+        let spk = if self.spk_n > 0 { self.spk_sum as f32 / self.spk_n as f32 } else { 0.0 };
         self.spk_sum = 0;
         self.spk_n = 0;
         let x = spk * 0.2;
         let y = x - self.dc_prev + 0.995 * self.dc_l;
         self.dc_prev = x;
         self.dc_l = y;
-        let cd = self.ide[1]
-            .cdrom()
-            .map(|a| a.audio_sample())
-            .unwrap_or((0, 0));
+        let cd = self.ide[1].cdrom().map(|a| a.audio_sample()).unwrap_or((0, 0));
         let (sl, sr) = self.sb.sample(AUDIO_RATE as f64, cd);
         let fx = match self.sfx.as_mut() {
             Some(f) => f(),
@@ -364,13 +341,7 @@ impl Devices {
         let gain = 2.5 / 32768.0;
         let l = (y + sl * gain + fx) * self.volume;
         let r = (y + sr * gain + fx) * self.volume;
-        let soft = |v: f32| {
-            if v.abs() < 0.8 {
-                v
-            } else {
-                v.signum() * (0.8 + (v.abs() - 0.8).min(1.0) * 0.2)
-            }
-        };
+        let soft = |v: f32| if v.abs() < 0.8 { v } else { v.signum() * (0.8 + (v.abs() - 0.8).min(1.0) * 0.2) };
         if self.audio_enabled && self.audio.len() < AUDIO_RATE as usize * 2 {
             self.audio.push(soft(l));
             self.audio.push(soft(r));
@@ -400,11 +371,7 @@ impl Devices {
         if let Some(nat) = self.nat.as_mut() {
             for f in self.ne.tx.drain(..) {
                 if self.trace_net {
-                    eprintln!(
-                        "net {:>8} ms guest> {}",
-                        self.now / 1_000_000,
-                        crate::net::describe(&f)
-                    );
+                    eprintln!("net {:>8} ms guest> {}", self.now / 1_000_000, crate::net::describe(&f));
                 }
                 nat.input(&f);
             }
@@ -415,11 +382,7 @@ impl Devices {
                 }
                 let f = nat.out.pop_front().unwrap();
                 if self.trace_net {
-                    eprintln!(
-                        "net {:>8} ms <guest {}",
-                        self.now / 1_000_000,
-                        crate::net::describe(&f)
-                    );
+                    eprintln!("net {:>8} ms <guest {}", self.now / 1_000_000, crate::net::describe(&f));
                 }
                 self.ne.receive(&f);
             }
@@ -470,11 +433,7 @@ pub fn io_read(b: &mut Bus, port: u16, sz: u8) -> u32 {
         let ch = &mut b.dev.ide[(port == 0x170) as usize];
         ch.now = now;
         let lo = ch.data_read() as u32;
-        return if sz == 4 {
-            lo | (ch.data_read() as u32) << 16
-        } else {
-            lo
-        };
+        return if sz == 4 { lo | (ch.data_read() as u32) << 16 } else { lo };
     }
     if is_ne_data(port) && sz > 1 {
         let v = b.dev.ne.data_read(sz);
@@ -703,10 +662,7 @@ pub fn io_write8(b: &mut Bus, port: u16, v: u8) {
             sync(b);
             if let Some(n) = std::env::var_os("PC5X86_TRACE_OPL") {
                 eprintln!("opl: t={}", b.dev.now);
-                if port == 0x389
-                    && (v == 0x21
-                        || std::env::var_os("PC5X86_TRACE_OPL_EARLY").is_some() && v == 0xFF)
-                {
+                if port == 0x389 && (v == 0x21 || std::env::var_os("PC5X86_TRACE_OPL_EARLY").is_some() && v == 0xFF) {
                     b.dev.trace_req = n.to_str().and_then(|s| s.parse().ok()).unwrap_or(0);
                 }
             }
@@ -758,24 +714,7 @@ impl Machine {
         let mut bus = Bus::new(crate::bus::RAM_SIZE);
         let bios = Bios::new();
         bios.install_roms(&mut bus);
-        Machine {
-            cpu: Cpu::new(),
-            bus,
-            bios,
-            turbo: true,
-            powered: false,
-            trace: false,
-            next_tick: 0,
-            trace_irq: std::env::var("PC5X86_TRACE_IRQ")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0),
-            trace_steps: 0,
-            watch_last: 0,
-            watch_lin: std::env::var("PC5X86_WATCH_LIN")
-                .ok()
-                .and_then(|v| u32::from_str_radix(&v, 16).ok()),
-        }
+        Machine { cpu: Cpu::new(), bus, bios, turbo: true, powered: false, trace: false, next_tick: 0, trace_irq: std::env::var("PC5X86_TRACE_IRQ").ok().and_then(|v| v.parse().ok()).unwrap_or(0), trace_steps: 0, watch_last: 0, watch_lin: std::env::var("PC5X86_WATCH_LIN").ok().and_then(|v| u32::from_str_radix(&v, 16).ok()) }
     }
 
     pub fn now(&self) -> u64 {
@@ -860,17 +799,7 @@ impl Machine {
             }
             spins += 1;
             if self.trace && spins % 10_000_000 == 0 {
-                eprintln!(
-                    "run: now={now} halted={} cs:eip={:04X}:{:08X} int_line={} dirty={} reset={} wake={:?} ticks={:02X?}",
-                    self.cpu.halted,
-                    self.cpu.seg[crate::cpu::CS].sel,
-                    self.cpu.eip,
-                    self.bios.int_line,
-                    self.bus.dev.int_dirty,
-                    self.bus.dev.reset_request,
-                    self.bios.wake_at,
-                    &self.bus.ram[0x46C..0x46F]
-                );
+                eprintln!("run: now={now} halted={} cs:eip={:04X}:{:08X} int_line={} dirty={} reset={} wake={:?} ticks={:02X?}", self.cpu.halted, self.cpu.seg[crate::cpu::CS].sel, self.cpu.eip, self.bios.int_line, self.bus.dev.int_dirty, self.bus.dev.reset_request, self.bios.wake_at, &self.bus.ram[0x46C..0x46F]);
             }
             if now >= self.next_tick {
                 let Bus { ram, dev, .. } = &mut self.bus;
@@ -895,15 +824,7 @@ impl Machine {
                         if self.cpu.eflags & 0x20000 != 0 {
                             self.trace_steps = 400;
                         }
-                        eprintln!(
-                            "irq: vec {:02X} at {:04X}:{:08X} vm={} pe={} idt base {:08X}",
-                            v,
-                            self.cpu.seg[crate::cpu::CS].sel,
-                            self.cpu.eip,
-                            self.cpu.eflags >> 17 & 1,
-                            self.cpu.cr0 & 1,
-                            self.cpu.idtr_base
-                        );
+                        eprintln!("irq: vec {:02X} at {:04X}:{:08X} vm={} pe={} idt base {:08X}", v, self.cpu.seg[crate::cpu::CS].sel, self.cpu.eip, self.cpu.eflags >> 17 & 1, self.cpu.cr0 & 1, self.cpu.idtr_base);
                     }
                     self.bios.int_line = self.bus.dev.pic.has_pending();
                     if self.cpu.hw_interrupt(&mut self.bus, v) == Step::Shutdown {
@@ -950,36 +871,17 @@ impl Machine {
                     let lin = c.seg[crate::cpu::CS].base.wrapping_add(c.eip);
                     let mut code = [0u8; 8];
                     for (k, b) in code.iter_mut().enumerate() {
-                        if let Some(p) = c.peek_translate(&mut self.bus, lin.wrapping_add(k as u32))
-                        {
+                        if let Some(p) = c.peek_translate(&mut self.bus, lin.wrapping_add(k as u32)) {
                             *b = self.bus.read_phys8(p);
                         }
                     }
                     let ph = c.peek_translate(&mut self.bus, lin).unwrap_or(u32::MAX);
-                    eprintln!(
-                        "  step {:04X}:{:08X} lin={:08X} ph={:08X} vm={} EAX={:08X} EBX={:08X} ECX={:08X} EDX={:08X} ESI={:08X} EDI={:08X} SP={:08X} code {:02X?}",
-                        c.seg[crate::cpu::CS].sel,
-                        c.eip,
-                        lin,
-                        ph,
-                        c.eflags >> 17 & 1,
-                        c.r[0],
-                        c.r[3],
-                        c.r[1],
-                        c.r[2],
-                        c.r[6],
-                        c.r[7],
-                        c.r[4],
-                        code
-                    );
+                    eprintln!("  step {:04X}:{:08X} lin={:08X} ph={:08X} vm={} EAX={:08X} EBX={:08X} ECX={:08X} EDX={:08X} ESI={:08X} EDI={:08X} SP={:08X} code {:02X?}", c.seg[crate::cpu::CS].sel, c.eip, lin, ph, c.eflags >> 17 & 1, c.r[0], c.r[3], c.r[1], c.r[2], c.r[6], c.r[7], c.r[4], code);
                     let r = self.cpu.step(&mut self.bus);
                     if let Some(w) = self.watch_lin {
                         let now = self.cpu.peek_pte(&mut self.bus, w);
                         if now != self.watch_last {
-                            eprintln!(
-                                "  watch {:08X}: pte {:08X} -> {:08X}",
-                                w, self.watch_last, now
-                            );
+                            eprintln!("  watch {:08X}: pte {:08X} -> {:08X}", w, self.watch_last, now);
                             self.watch_last = now;
                         }
                     }
@@ -1010,11 +912,7 @@ impl Machine {
 
     fn triple_fault(&mut self) {
         if self.trace {
-            eprintln!(
-                "triple fault at {:04X}:{:08X}",
-                self.cpu.seg[crate::cpu::CS].sel,
-                self.cpu.eip
-            );
+            eprintln!("triple fault at {:04X}:{:08X}", self.cpu.seg[crate::cpu::CS].sel, self.cpu.eip);
         }
         self.reset(false);
     }
@@ -1065,11 +963,7 @@ impl Machine {
     }
 
     /// Build the host folder drive D: from a folder.
-    pub fn open_host_dir(
-        &mut self,
-        dir: &std::path::Path,
-        write_back: bool,
-    ) -> std::io::Result<()> {
+    pub fn open_host_dir(&mut self, dir: &std::path::Path, write_back: bool) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
         let (disk, fs) = HostFs::build(dir, write_back)?;
         self.attach_host(disk, fs);
@@ -1116,11 +1010,7 @@ impl Machine {
     pub fn key_codes(&mut self, codes: &[u8]) {
         let mut i = 0;
         while i < codes.len() {
-            let (seq, n) = if codes[i] == 0xE0 && i + 1 < codes.len() {
-                (vec![0xE0, codes[i + 1]], 2)
-            } else {
-                (vec![codes[i]], 1)
-            };
+            let (seq, n) = if codes[i] == 0xE0 && i + 1 < codes.len() { (vec![0xE0, codes[i + 1]], 2) } else { (vec![codes[i]], 1) };
             let last = *seq.last().unwrap();
             let mut make = seq.clone();
             *make.last_mut().unwrap() = last & 0x7F;
@@ -1138,10 +1028,7 @@ impl Machine {
     pub fn mouse_relative(&mut self, dx: f64, dy: f64, buttons: u8) {
         if self.bus.dev.kbc.mouse.enabled {
             // PS/2 counts have y growing upwards
-            self.bus
-                .dev
-                .kbc
-                .mouse_motion(dx.round() as i32, -dy.round() as i32, buttons);
+            self.bus.dev.kbc.mouse_motion(dx.round() as i32, -dy.round() as i32, buttons);
         } else {
             self.bios.mouse.motion(dx, dy);
             self.bios.mouse.set_buttons(buttons);
@@ -1179,9 +1066,7 @@ impl Machine {
                     0 => ' ',
                     0xB3 | 0xBA => '|',
                     0xC4 | 0xCD => '-',
-                    0xC9 | 0xBB | 0xC8 | 0xBC | 0xCC | 0xB9 | 0xD1 | 0xCF | 0xC7 | 0xB6 | 0xC5 => {
-                        '+'
-                    }
+                    0xC9 | 0xBB | 0xC8 | 0xBC | 0xCC | 0xB9 | 0xD1 | 0xCF | 0xC7 | 0xB6 | 0xC5 => '+',
                     _ => '.',
                 });
             }

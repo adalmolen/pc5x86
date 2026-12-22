@@ -1,7 +1,7 @@
 //! Built-in x87 floating point unit of the 486 with real 80-bit arithmetic.
 
 use super::exec::Ea;
-use super::f80::{self, Big, C1_UP, Class, DE, Env, F80, IE, OE, PE, UE, ZE};
+use super::f80::{self, Big, Class, Env, F80, C1_UP, DE, IE, OE, PE, UE, ZE};
 use super::*;
 
 const C0: u16 = 0x0100;
@@ -12,36 +12,12 @@ const SF_: u16 = 0x0040;
 const ES_: u16 = 0x0080;
 const B_: u16 = 0x8000;
 
-pub const BIG_PI: Big = Big {
-    sign: false,
-    e: 1,
-    m: 0xc90fdaa22168c234c4c6628b80dc1cd1,
-};
-pub const BIG_LN2: Big = Big {
-    sign: false,
-    e: -1,
-    m: 0xb17217f7d1cf79abc9e3b39803f2f6af,
-};
-pub const BIG_LOG2E: Big = Big {
-    sign: false,
-    e: 0,
-    m: 0xb8aa3b295c17f0bbbe87fed0691d3e88,
-};
-pub const BIG_LOG2T: Big = Big {
-    sign: false,
-    e: 1,
-    m: 0xd49a784bcd1b8afe492bf6ff4dafdb4c,
-};
-pub const BIG_LG2: Big = Big {
-    sign: false,
-    e: -2,
-    m: 0x9a209a84fbcff7988f8959ac0b7c9178,
-};
-pub const BIG_LN10: Big = Big {
-    sign: false,
-    e: 1,
-    m: 0x935d8dddaaa8ac16ea56d62b82d30a28,
-};
+pub const BIG_PI: Big = Big { sign: false, e: 1, m: 0xc90fdaa22168c234c4c6628b80dc1cd1 };
+pub const BIG_LN2: Big = Big { sign: false, e: -1, m: 0xb17217f7d1cf79abc9e3b39803f2f6af };
+pub const BIG_LOG2E: Big = Big { sign: false, e: 0, m: 0xb8aa3b295c17f0bbbe87fed0691d3e88 };
+pub const BIG_LOG2T: Big = Big { sign: false, e: 1, m: 0xd49a784bcd1b8afe492bf6ff4dafdb4c };
+pub const BIG_LG2: Big = Big { sign: false, e: -2, m: 0x9a209a84fbcff7988f8959ac0b7c9178 };
+pub const BIG_LN10: Big = Big { sign: false, e: 1, m: 0x935d8dddaaa8ac16ea56d62b82d30a28 };
 
 #[derive(Clone)]
 pub struct Fpu {
@@ -69,19 +45,7 @@ impl Default for Fpu {
 
 impl Fpu {
     pub fn new() -> Fpu {
-        let mut f = Fpu {
-            regs: [F80::ZERO; 8],
-            tag: 0xFFFF,
-            top: 0,
-            cw: 0x037F,
-            sw: 0,
-            fip: 0,
-            fcs: 0,
-            fop: 0,
-            fdp: 0,
-            fds: 0,
-            ferr: false,
-        };
+        let mut f = Fpu { regs: [F80::ZERO; 8], tag: 0xFFFF, top: 0, cw: 0x037F, sw: 0, fip: 0, fcs: 0, fop: 0, fdp: 0, fds: 0, ferr: false };
         f.init();
         f
     }
@@ -106,10 +70,7 @@ impl Fpu {
             2 => 53,
             _ => 64,
         };
-        Env {
-            rc: ((self.cw >> 10) & 3) as u8,
-            prec,
-        }
+        Env { rc: ((self.cw >> 10) & 3) as u8, prec }
     }
     fn rc(&self) -> u8 {
         ((self.cw >> 10) & 3) as u8
@@ -181,11 +142,7 @@ impl Fpu {
         let mut t = 0u16;
         for p in 0..8 {
             let cur = (self.tag >> (2 * p)) & 3;
-            let v = if cur == 3 {
-                3
-            } else {
-                Self::tag_of(self.regs[p])
-            };
+            let v = if cur == 3 { 3 } else { Self::tag_of(self.regs[p]) };
             t |= v << (2 * p);
         }
         t
@@ -230,10 +187,7 @@ impl Cpu {
     pub(crate) fn fpu_check_pending(&mut self, bus: &mut Bus) -> R<()> {
         if self.fpu.sw & ES_ != 0 {
             if self.cr0 & CR0_NE != 0 {
-                return Err(Fault {
-                    vector: 16,
-                    error: None,
-                });
+                return Err(Fault { vector: 16, error: None });
             }
             // old style: FERR# -> IRQ 13 (raised by the bus)
             bus.fpu_irq();
@@ -292,9 +246,7 @@ impl Cpu {
             _ => false,
         };
         // FNSTENV/FNSAVE/FNSTCW/FNSTSW/FNINIT/FNCLEX don't check; FLDENV/FRSTOR/FLDCW do
-        let no_wait = control
-            && !(op == 0xD9 && (ea.reg == 4 || ea.reg == 5))
-            && !(op == 0xDD && ea.reg == 4);
+        let no_wait = control && !(op == 0xD9 && (ea.reg == 4 || ea.reg == 5)) && !(op == 0xDD && ea.reg == 4);
         if !no_wait {
             self.fpu_check_pending(bus)?;
         }
@@ -308,11 +260,7 @@ impl Cpu {
             }
         }
         self.cycles += 8;
-        let r = if ea.is_reg() {
-            self.fpu_reg(bus, op, &ea)
-        } else {
-            self.fpu_mem(bus, op, &ea)
-        };
+        let r = if ea.is_reg() { self.fpu_reg(bus, op, &ea) } else { self.fpu_mem(bus, op, &ea) };
         self.fpu_after(bus);
         r
     }
@@ -353,9 +301,7 @@ impl Cpu {
             }
             1 => {
                 let sign = a.sign != b.sign;
-                if (ca == Class::Inf && cb == Class::Zero)
-                    || (cb == Class::Inf && ca == Class::Zero)
-                {
+                if (ca == Class::Inf && cb == Class::Zero) || (cb == Class::Inf && ca == Class::Zero) {
                     fl |= IE;
                     F80::INDEFINITE
                 } else if ca == Class::Inf || cb == Class::Inf {
@@ -366,9 +312,7 @@ impl Cpu {
             }
             _ => {
                 let sign = a.sign != b.sign;
-                if (ca == Class::Inf && cb == Class::Inf)
-                    || (ca == Class::Zero && cb == Class::Zero)
-                {
+                if (ca == Class::Inf && cb == Class::Inf) || (ca == Class::Zero && cb == Class::Zero) {
                     fl |= IE;
                     F80::INDEFINITE
                 } else if ca == Class::Inf {
@@ -388,11 +332,7 @@ impl Cpu {
 
     /// Stack underflow for reading st(i) when empty.
     fn st_checked(&mut self, i: u8) -> Option<F80> {
-        if self.fpu.is_empty(i) {
-            None
-        } else {
-            Some(self.fpu.st(i))
-        }
+        if self.fpu.is_empty(i) { None } else { Some(self.fpu.st(i)) }
     }
 
     fn underflow(&mut self) -> bool {
@@ -449,11 +389,8 @@ impl Cpu {
         let mut fl = 0u16;
         let ca = a.class();
         let cb = b.class();
-        if matches!(ca, Class::QNan | Class::SNan | Class::Unsupported)
-            || matches!(cb, Class::QNan | Class::SNan | Class::Unsupported)
-        {
-            let snan = matches!(ca, Class::SNan | Class::Unsupported)
-                || matches!(cb, Class::SNan | Class::Unsupported);
+        if matches!(ca, Class::QNan | Class::SNan | Class::Unsupported) || matches!(cb, Class::QNan | Class::SNan | Class::Unsupported) {
+            let snan = matches!(ca, Class::SNan | Class::Unsupported) || matches!(cb, Class::SNan | Class::Unsupported);
             if !unordered_ok || snan {
                 fl |= IE;
             }
@@ -664,11 +601,7 @@ impl Cpu {
                         return Ok(());
                     };
                     let mut fl = 0;
-                    let n = if v.is_nan() || v.exp == 0x7FFF {
-                        None
-                    } else {
-                        Some(f80::to_int128(v, self.fpu.rc(), &mut fl))
-                    };
+                    let n = if v.is_nan() || v.exp == 0x7FFF { None } else { Some(f80::to_int128(v, self.fpu.rc(), &mut fl)) };
                     let mut b = [0u8; 10];
                     match n {
                         Some(n) if n.unsigned_abs() <= 999_999_999_999_999_999 => {
@@ -777,40 +710,18 @@ impl Cpu {
     fn fstenv(&mut self, bus: &mut Bus, ea: &Ea) -> R<u32> {
         let f = &self.fpu;
         let (cw, sw, tw) = (f.cw as u32, f.status() as u32, f.total_tag() as u32);
-        let (fip, fcs, fop, fdp, fds) = (
-            f.fip,
-            f.fcs as u32,
-            f.fop as u32 & 0x7FF,
-            f.fdp,
-            f.fds as u32,
-        );
+        let (fip, fcs, fop, fdp, fds) = (f.fip, f.fcs as u32, f.fop as u32 & 0x7FF, f.fdp, f.fds as u32);
         let pm = self.pmode() && !self.v86();
         let vals: Vec<u32>;
         let n: u32;
         if self.o32 {
             n = 28;
             vals = if pm {
-                vec![
-                    cw | 0xFFFF_0000,
-                    sw | 0xFFFF_0000,
-                    tw | 0xFFFF_0000,
-                    fip,
-                    fcs | fop << 16,
-                    fdp,
-                    fds | 0xFFFF_0000,
-                ]
+                vec![cw | 0xFFFF_0000, sw | 0xFFFF_0000, tw | 0xFFFF_0000, fip, fcs | fop << 16, fdp, fds | 0xFFFF_0000]
             } else {
                 let lip = fip.wrapping_add(fcs << 4);
                 let ldp = fdp.wrapping_add(fds << 4);
-                vec![
-                    cw | 0xFFFF_0000,
-                    sw | 0xFFFF_0000,
-                    tw | 0xFFFF_0000,
-                    (lip & 0xFFFF) | 0xFFFF_0000,
-                    ((lip >> 16) << 12) | fop,
-                    (ldp & 0xFFFF) | 0xFFFF_0000,
-                    (ldp >> 16) << 12,
-                ]
+                vec![cw | 0xFFFF_0000, sw | 0xFFFF_0000, tw | 0xFFFF_0000, (lip & 0xFFFF) | 0xFFFF_0000, ((lip >> 16) << 12) | fop, (ldp & 0xFFFF) | 0xFFFF_0000, (ldp >> 16) << 12]
             };
             for (i, v) in vals.iter().enumerate() {
                 self.wr32(bus, ea.seg, ea.off.wrapping_add(4 * i as u32), *v)?;
@@ -822,15 +733,7 @@ impl Cpu {
             } else {
                 let lip = fip.wrapping_add(fcs << 4);
                 let ldp = fdp.wrapping_add(fds << 4);
-                vec![
-                    cw,
-                    sw,
-                    tw,
-                    lip & 0xFFFF,
-                    ((lip >> 16) & 0xF) << 12 | fop,
-                    ldp & 0xFFFF,
-                    ((ldp >> 16) & 0xF) << 12,
-                ]
+                vec![cw, sw, tw, lip & 0xFFFF, ((lip >> 16) & 0xF) << 12 | fop, ldp & 0xFFFF, ((ldp >> 16) & 0xF) << 12]
             };
             for (i, v) in vals.iter().enumerate() {
                 self.wr16(bus, ea.seg, ea.off.wrapping_add(2 * i as u32), *v as u16)?;
@@ -1091,10 +994,7 @@ impl Cpu {
 
     /// D9 E8-EF: constants
     fn fpu_d9_e8(&mut self, i: u8) -> R<()> {
-        let env = Env {
-            rc: self.fpu.rc(),
-            prec: 64,
-        };
+        let env = Env { rc: self.fpu.rc(), prec: 64 };
         let mut fl = 0;
         let v = match i {
             0 => F80::ONE,
@@ -1140,19 +1040,14 @@ impl Cpu {
                     Class::Zero => x,
                     Class::QNan | Class::SNan | Class::Unsupported => {
                         let mut f2 = 0;
-                        special2(x, x, &mut f2)
-                            .map(|v| {
-                                fl |= f2;
-                                v
-                            })
-                            .unwrap_or(F80::INDEFINITE)
+                        special2(x, x, &mut f2).map(|v| {
+                            fl |= f2;
+                            v
+                        }).unwrap_or(F80::INDEFINITE)
                     }
                     Class::Inf => {
                         if x.sign {
-                            F80 {
-                                sign: true,
-                                ..F80::ONE
-                            }
+                            F80 { sign: true, ..F80::ONE }
                         } else {
                             x
                         }
@@ -1186,15 +1081,9 @@ impl Cpu {
                 let mut fl = 0;
                 match x.class() {
                     Class::QNan | Class::SNan | Class::Unsupported | Class::Inf => {
-                        let r = if x.class() == Class::QNan {
-                            x
-                        } else {
+                        let r = if x.class() == Class::QNan { x } else {
                             fl |= IE;
-                            if x.class() == Class::SNan {
-                                x.quiet()
-                            } else {
-                                F80::INDEFINITE
-                            }
+                            if x.class() == Class::SNan { x.quiet() } else { F80::INDEFINITE }
                         };
                         if !self.fpu.signal(fl) {
                             self.fpu.set_st(0, r);
@@ -1250,11 +1139,7 @@ impl Cpu {
                         if x.class() != Class::QNan {
                             fl |= IE;
                         }
-                        let r = if x.class() == Class::Unsupported {
-                            F80::INDEFINITE
-                        } else {
-                            x.quiet()
-                        };
+                        let r = if x.class() == Class::Unsupported { F80::INDEFINITE } else { x.quiet() };
                         if !self.fpu.signal(fl) {
                             self.fpu.set_st(0, r);
                             self.fpu_push(r);
@@ -1266,11 +1151,7 @@ impl Cpu {
                         }
                         let u = x.unpack();
                         let e = F80::from_i64(u.exp as i64);
-                        let m = F80 {
-                            sign: u.sign,
-                            exp: 0x3FFF,
-                            man: u.man,
-                        };
+                        let m = F80 { sign: u.sign, exp: 0x3FFF, man: u.man };
                         if !self.fpu.signal(fl) {
                             self.fpu.set_st(0, e);
                             self.fpu_push(m);
@@ -1349,9 +1230,7 @@ impl Cpu {
                 };
                 let mut fl = 0;
                 let r = match x.class() {
-                    Class::QNan | Class::SNan | Class::Unsupported => {
-                        special2(x, x, &mut fl).unwrap_or(F80::INDEFINITE)
-                    }
+                    Class::QNan | Class::SNan | Class::Unsupported => special2(x, x, &mut fl).unwrap_or(F80::INDEFINITE),
                     Class::Zero => x,
                     Class::Inf => {
                         if x.sign {
@@ -1418,24 +1297,10 @@ impl Cpu {
                         if x.class() == Class::Denormal {
                             fl |= DE;
                         }
-                        let (s, c) = if x.is_zero() {
-                            (
-                                Big {
-                                    sign: x.sign,
-                                    ..Big::ZERO
-                                },
-                                Big::from_u64(1),
-                            )
-                        } else {
-                            sincos(Big::from_f80(x))
-                        };
+                        let (s, c) = if x.is_zero() { (Big { sign: x.sign, ..Big::ZERO }, Big::from_u64(1)) } else { sincos(Big::from_f80(x)) };
                         match i {
                             6 => {
-                                let r = if x.is_zero() {
-                                    x
-                                } else {
-                                    s.to_f80(env, &mut fl)
-                                };
+                                let r = if x.is_zero() { x } else { s.to_f80(env, &mut fl) };
                                 if !self.fpu.signal(fl) {
                                     self.fpu.set_st(0, r);
                                 }
@@ -1447,11 +1312,7 @@ impl Cpu {
                                 }
                             }
                             _ => {
-                                let rs = if x.is_zero() {
-                                    x
-                                } else {
-                                    s.to_f80(env, &mut fl)
-                                };
+                                let rs = if x.is_zero() { x } else { s.to_f80(env, &mut fl) };
                                 let rc = c.to_f80(env, &mut fl);
                                 if !self.fpu.signal(fl) {
                                     self.fpu.set_st(0, rs);
@@ -1472,9 +1333,7 @@ impl Cpu {
                 };
                 let mut fl = 0;
                 let r = match x.class() {
-                    Class::QNan | Class::SNan | Class::Unsupported => {
-                        special2(x, x, &mut fl).unwrap_or(F80::INDEFINITE)
-                    }
+                    Class::QNan | Class::SNan | Class::Unsupported => special2(x, x, &mut fl).unwrap_or(F80::INDEFINITE),
                     Class::Zero | Class::Inf => x,
                     _ => {
                         if x.class() == Class::Denormal {
@@ -1541,10 +1400,7 @@ impl Cpu {
             if ieee && d == -1 {
                 // may round to quotient 1
                 let ax = x.abs();
-                let half = F80 {
-                    exp: y.exp.wrapping_sub(1),
-                    ..y.abs()
-                };
+                let half = F80 { exp: y.exp.wrapping_sub(1), ..y.abs() };
                 if y.exp > 1 && f80::cmp(ax, half) > 0 {
                     let mut f2 = 0;
                     let r = f80::add(ax, y.abs().neg(), Env::EXT, &mut f2);
@@ -1703,21 +1559,14 @@ pub fn sincos(x: Big) -> (Big, Big) {
         // round to nearest
         let sh = (127 - qf.e) as u32;
         let ip = qf.m.checked_shr(sh).unwrap_or(0);
-        let frac_half = if sh > 0 {
-            qf.m.checked_shr(sh - 1).unwrap_or(0) & 1
-        } else {
-            0
-        };
+        let frac_half = if sh > 0 { qf.m.checked_shr(sh - 1).unwrap_or(0) & 1 } else { 0 };
         let v = (ip + frac_half) as i128;
         if qf.sign { -v } else { v }
     };
     let r = if k == 0 {
         x
     } else {
-        let kb = Big {
-            sign: k < 0,
-            ..Big::from_u64(k.unsigned_abs() as u64)
-        };
+        let kb = Big { sign: k < 0, ..Big::from_u64(k.unsigned_abs() as u64) };
         x.sub(kb.mul(half_pi))
     };
     let r2 = r.mul(r);
@@ -1760,11 +1609,7 @@ fn atan_big(t: Big) -> Big {
         return BIG_PI.ldexp(-1).sub(atan_big(one.div(t)));
     }
     // t in [0,1]; reduce around 1: atan(t) = pi/4 + atan((t-1)/(t+1)) for t > 0.4142
-    let tan_pi8 = Big {
-        sign: false,
-        e: -2,
-        m: 0xd413cccfe779921165f626cdd52afa7c,
-    };
+    let tan_pi8 = Big { sign: false, e: -2, m: 0xd413cccfe779921165f626cdd52afa7c };
     if t.cmp_abs(&tan_pi8) == std::cmp::Ordering::Greater {
         let u = t.sub(one).div(t.add(one));
         return BIG_PI.ldexp(-2).add(atan_series(u));
@@ -1801,11 +1646,7 @@ fn fpatan(y: F80, x: F80, env: Env, flags: &mut u16) -> F80 {
     } else if cx == Class::Zero {
         BIG_PI.ldexp(-1)
     } else if cy == Class::Inf && cx == Class::Inf {
-        if x.sign {
-            BIG_PI.mul(Big::from_u64(3)).ldexp(-2)
-        } else {
-            BIG_PI.ldexp(-2)
-        }
+        if x.sign { BIG_PI.mul(Big::from_u64(3)).ldexp(-2) } else { BIG_PI.ldexp(-2) }
     } else if cy == Class::Inf {
         BIG_PI.ldexp(-1)
     } else if cx == Class::Inf {
@@ -1909,25 +1750,14 @@ fn fyl2x(x: F80, y: F80, p1: bool, env: Env, flags: &mut u16) -> F80 {
     let u = x.unpack();
     let mut e = u.exp as i64;
     // m in [1,2)
-    let mut m = Big {
-        sign: false,
-        e: 0,
-        m: (u.man as u128) << 64,
-    };
-    let sqrt2 = Big {
-        sign: false,
-        e: 0,
-        m: 0xb504f333f9de6484597d89b3754abe9f,
-    };
+    let mut m = Big { sign: false, e: 0, m: (u.man as u128) << 64 };
+    let sqrt2 = Big { sign: false, e: 0, m: 0xb504f333f9de6484597d89b3754abe9f };
     if m.cmp_abs(&sqrt2) == std::cmp::Ordering::Greater {
         m = m.ldexp(-1);
         e += 1;
     }
     let l = ln_big(m).mul(BIG_LOG2E);
-    let eb = Big {
-        sign: e < 0,
-        ..Big::from_u64(e.unsigned_abs())
-    };
+    let eb = Big { sign: e < 0, ..Big::from_u64(e.unsigned_abs()) };
     let log2x = eb.add(l);
     if cy == Class::Inf {
         if log2x.is_zero() {

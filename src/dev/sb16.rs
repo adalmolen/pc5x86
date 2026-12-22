@@ -69,8 +69,7 @@ impl Default for Sb16 {
 fn param_count(c: u8) -> usize {
     match c {
         0x10 | 0x38 | 0x40 | 0xE0 | 0xE4 | 0xE2 => 1,
-        0x14 | 0x16 | 0x17 | 0x24 | 0x48 | 0x74 | 0x75 | 0x76 | 0x77 | 0x80 | 0x91 | 0x99
-        | 0x41 | 0x42 => 2,
+        0x14 | 0x16 | 0x17 | 0x24 | 0x48 | 0x74 | 0x75 | 0x76 | 0x77 | 0x80 | 0x91 | 0x99 | 0x41 | 0x42 => 2,
         0xB0..=0xCF => 3,
         _ => 0,
     }
@@ -386,11 +385,7 @@ impl Sb16 {
             }
             0x24 | 0x2C | 0x98 | 0x99 => {
                 // recording: no input, deliver silence
-                let n = if p.len() >= 2 {
-                    w(p) + 1
-                } else {
-                    self.block8 + 1
-                };
+                let n = if p.len() >= 2 { w(p) + 1 } else { self.block8 + 1 };
                 self.start(Mode::Pcm8, c == 0x2C || c == 0x98, n);
             }
             0x40 => self.rate = 1_000_000 / (256 - p[0] as u32).max(1),
@@ -475,31 +470,19 @@ impl Sb16 {
 
     fn adpcm(&mut self, sample: u8, bits: u8) -> u8 {
         const S4: [i8; 64] = [
-            0, 1, 2, 3, 4, 5, 6, 7, 0, -1, -2, -3, -4, -5, -6, -7, 1, 3, 5, 7, 9, 11, 13, 15, -1,
-            -3, -5, -7, -9, -11, -13, -15, 2, 6, 10, 14, 18, 22, 26, 30, -2, -6, -10, -14, -18,
-            -22, -26, -30, 4, 12, 20, 28, 36, 44, 52, 60, -4, -12, -20, -28, -36, -44, -52, -60,
+            0, 1, 2, 3, 4, 5, 6, 7, 0, -1, -2, -3, -4, -5, -6, -7, 1, 3, 5, 7, 9, 11, 13, 15, -1, -3, -5, -7, -9, -11, -13, -15, 2, 6, 10, 14, 18, 22, 26, 30, -2, -6, -10, -14, -18, -22, -26, -30, 4, 12, 20, 28, 36, 44, 52, 60, -4, -12, -20, -28, -36, -44, -52, -60,
         ];
         const A4: [u8; 64] = [
-            0, 0, 0, 0, 0, 16, 16, 16, 0, 0, 0, 0, 0, 16, 16, 16, 240, 0, 0, 0, 0, 16, 16, 16, 240,
-            0, 0, 0, 0, 16, 16, 16, 240, 0, 0, 0, 0, 16, 16, 16, 240, 0, 0, 0, 0, 16, 16, 16, 240,
-            0, 0, 0, 0, 0, 0, 0, 240, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 16, 16, 16, 0, 0, 0, 0, 0, 16, 16, 16, 240, 0, 0, 0, 0, 16, 16, 16, 240, 0, 0, 0, 0, 16, 16, 16, 240, 0, 0, 0, 0, 16, 16, 16, 240, 0, 0, 0, 0, 16, 16, 16, 240, 0, 0, 0, 0, 0, 0, 0, 240, 0, 0, 0, 0, 0, 0, 0,
         ];
         const S3: [i8; 40] = [
-            0, 1, 2, 3, 0, -1, -2, -3, 1, 3, 5, 7, -1, -3, -5, -7, 2, 6, 10, 14, -2, -6, -10, -14,
-            4, 12, 20, 28, -4, -12, -20, -28, 5, 15, 25, 35, -5, -15, -25, -35,
+            0, 1, 2, 3, 0, -1, -2, -3, 1, 3, 5, 7, -1, -3, -5, -7, 2, 6, 10, 14, -2, -6, -10, -14, 4, 12, 20, 28, -4, -12, -20, -28, 5, 15, 25, 35, -5, -15, -25, -35,
         ];
         const A3: [u8; 40] = [
-            0, 0, 0, 8, 0, 0, 0, 8, 248, 0, 0, 8, 248, 0, 0, 8, 248, 0, 0, 8, 248, 0, 0, 8, 248, 0,
-            0, 8, 248, 0, 0, 8, 248, 0, 0, 0, 248, 0, 0, 0,
+            0, 0, 0, 8, 0, 0, 0, 8, 248, 0, 0, 8, 248, 0, 0, 8, 248, 0, 0, 8, 248, 0, 0, 8, 248, 0, 0, 8, 248, 0, 0, 8, 248, 0, 0, 0, 248, 0, 0, 0,
         ];
-        const S2: [i8; 24] = [
-            0, 1, 0, -1, 1, 3, -1, -3, 2, 6, -2, -6, 4, 12, -4, -12, 8, 24, -8, -24, 6, 48, -16,
-            -48,
-        ];
-        const A2: [u8; 24] = [
-            0, 4, 0, 4, 252, 4, 252, 4, 252, 4, 252, 4, 252, 4, 252, 4, 252, 4, 252, 4, 252, 0,
-            252, 0,
-        ];
+        const S2: [i8; 24] = [0, 1, 0, -1, 1, 3, -1, -3, 2, 6, -2, -6, 4, 12, -4, -12, 8, 24, -8, -24, 6, 48, -16, -48];
+        const A2: [u8; 24] = [0, 4, 0, 4, 252, 4, 252, 4, 252, 4, 252, 4, 252, 4, 252, 4, 252, 4, 252, 4, 252, 0, 252, 0];
         let (smap, amap): (&[i8], &[u8]) = match bits {
             4 => (&S4, &A4),
             3 => (&S3, &A3),
@@ -533,19 +516,11 @@ impl Sb16 {
         match self.mode {
             Mode::Pcm8 => {
                 let b = v as u8;
-                let s = if self.signed {
-                    (b as i8 as i32) * 256
-                } else {
-                    (b as i32 - 128) * 256
-                };
+                let s = if self.signed { (b as i8 as i32) * 256 } else { (b as i32 - 128) * 256 };
                 self.push_sample(s);
             }
             Mode::Pcm16 => {
-                let s = if self.signed {
-                    v as i16 as i32
-                } else {
-                    v as i32 - 32768
-                };
+                let s = if self.signed { v as i16 as i32 } else { v as i32 - 32768 };
                 self.push_sample(s);
             }
             Mode::Adpcm4 | Mode::Adpcm3 | Mode::Adpcm2 => {
@@ -558,17 +533,8 @@ impl Sb16 {
                 } else {
                     let samples: Vec<u8> = match self.mode {
                         Mode::Adpcm4 => vec![self.adpcm(b >> 4, 4), self.adpcm(b & 15, 4)],
-                        Mode::Adpcm3 => vec![
-                            self.adpcm(b >> 5, 3),
-                            self.adpcm((b >> 2) & 7, 3),
-                            self.adpcm((b & 3) << 1, 3),
-                        ],
-                        _ => vec![
-                            self.adpcm(b >> 6, 2),
-                            self.adpcm((b >> 4) & 3, 2),
-                            self.adpcm((b >> 2) & 3, 2),
-                            self.adpcm(b & 3, 2),
-                        ],
+                        Mode::Adpcm3 => vec![self.adpcm(b >> 5, 3), self.adpcm((b >> 2) & 7, 3), self.adpcm((b & 3) << 1, 3)],
+                        _ => vec![self.adpcm(b >> 6, 2), self.adpcm((b >> 4) & 3, 2), self.adpcm((b >> 2) & 3, 2), self.adpcm(b & 3, 2)],
                     };
                     self.set_mono((samples[0] as i32 - 128) * 256);
                     for s in &samples[1..] {
@@ -639,21 +605,9 @@ impl Sb16 {
         let (fml, fmr) = (Self::vol5(m[0x34]), Self::vol5(m[0x35]));
         let (cl, cr) = (Self::vol5(m[0x36]), Self::vol5(m[0x37]));
         let sw = m[0x3C];
-        let (dl, dr) = if self.speaker || self.mode == Mode::Pcm16 || self.dma16 {
-            (self.out_l as f32, self.out_r as f32)
-        } else {
-            (0.0, 0.0)
-        };
-        let cdl = if sw & 0x04 != 0 {
-            cd.0 as f32 * cl
-        } else {
-            0.0
-        };
-        let cdr = if sw & 0x02 != 0 {
-            cd.1 as f32 * cr
-        } else {
-            0.0
-        };
+        let (dl, dr) = if self.speaker || self.mode == Mode::Pcm16 || self.dma16 { (self.out_l as f32, self.out_r as f32) } else { (0.0, 0.0) };
+        let cdl = if sw & 0x04 != 0 { cd.0 as f32 * cl } else { 0.0 };
+        let cdr = if sw & 0x02 != 0 { cd.1 as f32 * cr } else { 0.0 };
         let l = (dl * vl + fl as f32 * 2.0 * fml + cdl) * ml;
         let r = (dr * vr + fr as f32 * 2.0 * fmr + cdr) * mr;
         (l, r)

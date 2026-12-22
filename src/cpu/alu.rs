@@ -160,11 +160,7 @@ impl Cpu {
             0 => {
                 // ROL
                 let c = cnt % nb;
-                r = if c == 0 {
-                    v
-                } else {
-                    ((v << c) | (v >> (nb - c))) & m
-                };
+                r = if c == 0 { v } else { ((v << c) | (v >> (nb - c))) & m };
                 let cf = r & 1;
                 f = (f & !(CF | OF)) | cf;
                 if ((r & sb != 0) as u32) ^ cf != 0 {
@@ -174,11 +170,7 @@ impl Cpu {
             1 => {
                 // ROR
                 let c = cnt % nb;
-                r = if c == 0 {
-                    v
-                } else {
-                    ((v >> c) | (v << (nb - c))) & m
-                };
+                r = if c == 0 { v } else { ((v >> c) | (v << (nb - c))) & m };
                 f &= !(CF | OF);
                 if r & sb != 0 {
                     f |= CF;
@@ -229,11 +221,7 @@ impl Cpu {
                 // SHL/SAL
                 let res = if cnt < 32 { (v as u64) << cnt } else { 0 };
                 r = (res as u32) & m;
-                let cf = if cnt <= nb {
-                    ((res >> nb) & 1) as u32
-                } else {
-                    0
-                };
+                let cf = if cnt <= nb { ((res >> nb) & 1) as u32 } else { 0 };
                 f = (f & !(CF | OF | AF)) | cf;
                 if ((r & sb != 0) as u32) ^ cf != 0 {
                     f |= OF;

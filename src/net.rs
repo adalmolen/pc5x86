@@ -9,9 +9,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
-use std::net::{
-    Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream, ToSocketAddrs, UdpSocket,
-};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -48,34 +46,15 @@ pub fn describe(f: &[u8]) -> String {
     let t = be16(f, 12);
     let p = &f[14..];
     match t {
-        0x0806 if p.len() >= 28 => {
-            format!("ARP op {} {} -> {}", be16(p, 6), ip_at(p, 14), ip_at(p, 24))
-        }
+        0x0806 if p.len() >= 28 => format!("ARP op {} {} -> {}", be16(p, 6), ip_at(p, 14), ip_at(p, 24)),
         0x0800 if p.len() >= 20 => {
             let ihl = (p[0] & 15) as usize * 4;
             let (s, d) = (ip_at(p, 12), ip_at(p, 16));
             let b = &p[ihl.min(p.len())..];
             match p[9] {
                 1 if !b.is_empty() => format!("ICMP {} -> {} type {}", s, d, b[0]),
-                6 if b.len() >= 20 => format!(
-                    "TCP {}:{} -> {}:{} flags {:02X} seq {} ack {} len {}",
-                    s,
-                    be16(b, 0),
-                    d,
-                    be16(b, 2),
-                    b[13],
-                    be32(b, 4),
-                    be32(b, 8),
-                    b.len() - (b[12] >> 4) as usize * 4
-                ),
-                17 if b.len() >= 8 => format!(
-                    "UDP {}:{} -> {}:{} len {}",
-                    s,
-                    be16(b, 0),
-                    d,
-                    be16(b, 2),
-                    b.len() - 8
-                ),
+                6 if b.len() >= 20 => format!("TCP {}:{} -> {}:{} flags {:02X} seq {} ack {} len {}", s, be16(b, 0), d, be16(b, 2), b[13], be32(b, 4), be32(b, 8), b.len() - (b[12] >> 4) as usize * 4),
+                17 if b.len() >= 8 => format!("UDP {}:{} -> {}:{} len {}", s, be16(b, 0), d, be16(b, 2), b.len() - 8),
                 x => format!("IP {} -> {} proto {}", s, d, x),
             }
         }
@@ -207,16 +186,8 @@ enum Job {
 }
 
 enum Forward {
-    Tcp {
-        listener: TcpListener,
-        guest_port: u16,
-    },
-    Udp {
-        sock: UdpSocket,
-        host_port: u16,
-        guest_port: u16,
-        peer: Option<SocketAddr>,
-    },
+    Tcp { listener: TcpListener, guest_port: u16 },
+    Udp { sock: UdpSocket, host_port: u16, guest_port: u16, peer: Option<SocketAddr> },
 }
 
 pub struct Nat {
@@ -239,10 +210,7 @@ impl Nat {
     /// `forwards` uses the config syntax "tcp:HOSTPORT:GUESTPORT" / "udp:...".
     pub fn new(guest_mac: [u8; 6], forwards: &[String]) -> Nat {
         let (jobs_tx, jobs_rx) = channel();
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.subsec_nanos())
-            .unwrap_or(1);
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(1);
         let mut n = Nat {
             guest_mac,
             out: VecDeque::new(),
@@ -264,15 +232,9 @@ impl Nat {
 
     fn add_forward(&mut self, spec: &str) {
         let p: Vec<&str> = spec.trim().split(':').collect();
-        let parsed = if p.len() == 3 {
-            p[1].parse::<u16>().ok().zip(p[2].parse::<u16>().ok())
-        } else {
-            None
-        };
+        let parsed = if p.len() == 3 { p[1].parse::<u16>().ok().zip(p[2].parse::<u16>().ok()) } else { None };
         let Some((hp, gp)) = parsed else {
-            self.warnings.push(format!(
-                "port_forward \"{spec}\": expected tcp:HOSTPORT:GUESTPORT"
-            ));
+            self.warnings.push(format!("port_forward \"{spec}\": expected tcp:HOSTPORT:GUESTPORT"));
             return;
         };
         let addr = SocketAddr::from(([0, 0, 0, 0], hp));
@@ -280,28 +242,18 @@ impl Nat {
             "tcp" => match TcpListener::bind(addr) {
                 Ok(l) => {
                     let _ = l.set_nonblocking(true);
-                    self.forwards.push(Forward::Tcp {
-                        listener: l,
-                        guest_port: gp,
-                    });
+                    self.forwards.push(Forward::Tcp { listener: l, guest_port: gp });
                 }
                 Err(e) => self.warnings.push(format!("port_forward {spec}: {e}")),
             },
             "udp" => match UdpSocket::bind(addr) {
                 Ok(s) => {
                     let _ = s.set_nonblocking(true);
-                    self.forwards.push(Forward::Udp {
-                        sock: s,
-                        host_port: hp,
-                        guest_port: gp,
-                        peer: None,
-                    });
+                    self.forwards.push(Forward::Udp { sock: s, host_port: hp, guest_port: gp, peer: None });
                 }
                 Err(e) => self.warnings.push(format!("port_forward {spec}: {e}")),
             },
-            _ => self
-                .warnings
-                .push(format!("port_forward \"{spec}\": unknown protocol")),
+            _ => self.warnings.push(format!("port_forward \"{spec}\": unknown protocol")),
         }
     }
 
@@ -313,10 +265,7 @@ impl Nat {
     }
 
     fn new_isn(&mut self) -> u32 {
-        self.isn_seed = self
-            .isn_seed
-            .wrapping_mul(1_103_515_245)
-            .wrapping_add(12345);
+        self.isn_seed = self.isn_seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
         self.isn_seed
     }
 
@@ -442,10 +391,7 @@ impl Nat {
         std::thread::spawn(move || {
             let mut alive = false;
             for port in [80u16, 443, 53] {
-                match TcpStream::connect_timeout(
-                    &SocketAddr::from((target, port)),
-                    Duration::from_millis(1500),
-                ) {
+                match TcpStream::connect_timeout(&SocketAddr::from((target, port)), Duration::from_millis(1500)) {
                     Ok(_) => alive = true,
                     Err(e) if e.kind() == ErrorKind::ConnectionRefused => alive = true,
                     Err(_) => {}
@@ -484,13 +430,7 @@ impl Nat {
         // replies to a forwarded UDP port
         if dst == GATEWAY_IP {
             for fw in self.forwards.iter_mut() {
-                if let Forward::Udp {
-                    sock,
-                    host_port,
-                    guest_port,
-                    peer: Some(peer),
-                } = fw
-                {
+                if let Forward::Udp { sock, host_port, guest_port, peer: Some(peer) } = fw {
                     if *host_port == dport && *guest_port == sport {
                         let _ = sock.send_to(data, *peer);
                         return;
@@ -501,18 +441,9 @@ impl Nat {
         let target = SocketAddrV4::new(map_dst(dst), dport);
         let key = (sport, SocketAddrV4::new(dst, dport));
         if !self.udp.contains_key(&key) {
-            let Ok(sock) = UdpSocket::bind("0.0.0.0:0") else {
-                return;
-            };
+            let Ok(sock) = UdpSocket::bind("0.0.0.0:0") else { return };
             let _ = sock.set_nonblocking(true);
-            self.udp.insert(
-                key,
-                UdpFlow {
-                    sock,
-                    guest_ip: src,
-                    last: Instant::now(),
-                },
-            );
+            self.udp.insert(key, UdpFlow { sock, guest_ip: src, last: Instant::now() });
         }
         let flow = self.udp.get_mut(&key).unwrap();
         flow.last = Instant::now();
@@ -650,40 +581,16 @@ impl Nat {
         });
     }
 
-    fn reset_reply(
-        &mut self,
-        src: Ipv4Addr,
-        dst: Ipv4Addr,
-        b: &[u8],
-        flags: u8,
-        seq: u32,
-        len: u32,
-    ) {
+    fn reset_reply(&mut self, src: Ipv4Addr, dst: Ipv4Addr, b: &[u8], flags: u8, seq: u32, len: u32) {
         if flags & TCP_RST != 0 {
             return;
         }
         let (rseq, rack, rflags) = if flags & TCP_ACK != 0 {
             (be32(b, 8), 0, TCP_RST)
         } else {
-            (
-                0,
-                seq.wrapping_add(len)
-                    .wrapping_add((flags & (TCP_SYN | TCP_FIN) != 0) as u32),
-                TCP_RST | TCP_ACK,
-            )
+            (0, seq.wrapping_add(len).wrapping_add((flags & (TCP_SYN | TCP_FIN) != 0) as u32), TCP_RST | TCP_ACK)
         };
-        self.send_tcp(Seg {
-            src: dst,
-            dst: src,
-            sport: be16(b, 2),
-            dport: be16(b, 0),
-            seq: rseq,
-            ack: rack,
-            flags: rflags,
-            wnd: 0,
-            mss: None,
-            data: &[],
-        });
+        self.send_tcp(Seg { src: dst, dst: src, sport: be16(b, 2), dport: be16(b, 0), seq: rseq, ack: rack, flags: rflags, wnd: 0, mss: None, data: &[] });
     }
 
     fn tcp_in(&mut self, src: Ipv4Addr, dst: Ipv4Addr, b: &[u8]) {
@@ -718,8 +625,7 @@ impl Nat {
         }
         let key = (sport, dst, dport);
         if !self.tcp.contains_key(&key) {
-            if flags & TCP_SYN != 0 && flags & TCP_ACK == 0 && !dst.is_broadcast() && dst != DNS_IP
-            {
+            if flags & TCP_SYN != 0 && flags & TCP_ACK == 0 && !dst.is_broadcast() && dst != DNS_IP {
                 let isn = self.new_isn();
                 let now = Instant::now();
                 self.tcp.insert(
@@ -775,9 +681,7 @@ impl Nat {
             match c.state {
                 TcpState::Connecting => return,
                 TcpState::SynSent => {
-                    if flags & (TCP_SYN | TCP_ACK) == TCP_SYN | TCP_ACK
-                        && ack == c.isn.wrapping_add(1)
-                    {
+                    if flags & (TCP_SYN | TCP_ACK) == TCP_SYN | TCP_ACK && ack == c.isn.wrapping_add(1) {
                         c.rcv_nxt = seq.wrapping_add(1);
                         c.guest_wnd = wnd;
                         if let Some(m) = mss {
@@ -795,11 +699,7 @@ impl Nat {
                     } else {
                         if flags & TCP_ACK != 0 {
                             let fin_seq = c.snd_una.wrapping_add(c.sendbuf.len() as u32);
-                            let limit = if c.fin_sent {
-                                fin_seq.wrapping_add(1)
-                            } else {
-                                fin_seq
-                            };
+                            let limit = if c.fin_sent { fin_seq.wrapping_add(1) } else { fin_seq };
                             if seq_lt(c.snd_una, ack) && !seq_lt(limit, ack) {
                                 let n = ack.wrapping_sub(c.snd_una) as usize;
                                 let data_n = n.min(c.sendbuf.len());
@@ -859,20 +759,14 @@ impl Nat {
             ack: if flags & TCP_ACK != 0 { c.rcv_nxt } else { 0 },
             flags,
             wnd,
-            mss: if flags & TCP_SYN != 0 {
-                Some(1460)
-            } else {
-                None
-            },
+            mss: if flags & TCP_SYN != 0 { Some(1460) } else { None },
             data: &[],
         };
         self.send_tcp(s);
     }
 
     fn flush_to_host(&mut self, key: TcpKey) {
-        let Some(c) = self.tcp.get_mut(&key) else {
-            return;
-        };
+        let Some(c) = self.tcp.get_mut(&key) else { return };
         let Some(sock) = c.sock.as_mut() else { return };
         let before = c.to_host.len();
         while !c.to_host.is_empty() {
@@ -905,9 +799,7 @@ impl Nat {
     fn pump(&mut self, key: TcpKey) {
         let mut segs: Vec<(u32, Vec<u8>, u8)> = Vec::new();
         let (rip, gip, rport, gport, rcv_nxt, wnd) = {
-            let Some(c) = self.tcp.get_mut(&key) else {
-                return;
-            };
+            let Some(c) = self.tcp.get_mut(&key) else { return };
             if c.state != TcpState::Established {
                 return;
             }
@@ -928,8 +820,7 @@ impl Nat {
                 }
             }
             // retransmission: go back to the oldest unacknowledged byte
-            let in_flight =
-                c.snd_nxt.wrapping_sub(c.snd_una) as usize + (c.fin_sent && !c.fin_acked) as usize;
+            let in_flight = c.snd_nxt.wrapping_sub(c.snd_una) as usize + (c.fin_sent && !c.fin_acked) as usize;
             if in_flight > 0 && c.last_progress.elapsed() > RTO {
                 c.snd_nxt = c.snd_una;
                 c.fin_sent = c.fin_sent && c.fin_acked;
@@ -951,28 +842,10 @@ impl Nat {
                 segs.push((c.snd_nxt, Vec::new(), TCP_FIN | TCP_ACK));
                 c.fin_sent = true;
             }
-            (
-                c.rip,
-                c.guest_ip,
-                c.rport,
-                c.guest_port,
-                c.rcv_nxt,
-                OUR_WINDOW.saturating_sub(c.to_host.len()) as u16,
-            )
+            (c.rip, c.guest_ip, c.rport, c.guest_port, c.rcv_nxt, OUR_WINDOW.saturating_sub(c.to_host.len()) as u16)
         };
         for (seq, data, flags) in segs {
-            self.send_tcp(Seg {
-                src: rip,
-                dst: gip,
-                sport: rport,
-                dport: gport,
-                seq,
-                ack: rcv_nxt,
-                flags,
-                wnd,
-                mss: None,
-                data: &data,
-            });
+            self.send_tcp(Seg { src: rip, dst: gip, sport: rport, dport: gport, seq, ack: rcv_nxt, flags, wnd, mss: None, data: &data });
         }
     }
 
@@ -1003,18 +876,7 @@ impl Nat {
                         Some(isn) => self.send_ctl(key, TCP_SYN | TCP_ACK, isn),
                         None => {
                             if let Some(c) = self.tcp.remove(&key) {
-                                let s = Seg {
-                                    src: c.rip,
-                                    dst: c.guest_ip,
-                                    sport: c.rport,
-                                    dport: c.guest_port,
-                                    seq: 0,
-                                    ack: c.rcv_nxt,
-                                    flags: TCP_RST | TCP_ACK,
-                                    wnd: 0,
-                                    mss: None,
-                                    data: &[],
-                                };
+                                let s = Seg { src: c.rip, dst: c.guest_ip, sport: c.rport, dport: c.guest_port, seq: 0, ack: c.rcv_nxt, flags: TCP_RST | TCP_ACK, wnd: 0, mss: None, data: &[] };
                                 self.send_tcp(s);
                             }
                         }
@@ -1027,20 +889,12 @@ impl Nat {
         let mut udp_in: Vec<(u16, u16, Vec<u8>)> = Vec::new();
         for fw in self.forwards.iter_mut() {
             match fw {
-                Forward::Tcp {
-                    listener,
-                    guest_port,
-                } => {
+                Forward::Tcp { listener, guest_port } => {
                     while let Ok((s, a)) = listener.accept() {
                         accepted.push((s, *guest_port, a));
                     }
                 }
-                Forward::Udp {
-                    sock,
-                    host_port,
-                    guest_port,
-                    peer,
-                } => {
+                Forward::Udp { sock, host_port, guest_port, peer } => {
                     let mut buf = [0u8; 2048];
                     while let Ok((n, a)) = sock.recv_from(&mut buf) {
                         *peer = Some(a);
@@ -1056,11 +910,7 @@ impl Nat {
             let _ = s.set_nonblocking(true);
             let _ = s.set_nodelay(true);
             let port = self.next_port;
-            self.next_port = if self.next_port >= 60000 {
-                40000
-            } else {
-                self.next_port + 1
-            };
+            self.next_port = if self.next_port >= 60000 { 40000 } else { self.next_port + 1 };
             let key = (gp, GATEWAY_IP, port);
             let isn = self.new_isn();
             let now = Instant::now();
@@ -1097,10 +947,7 @@ impl Nat {
         let keys: Vec<TcpKey> = self.tcp.keys().copied().collect();
         for key in keys {
             let resend_syn = match self.tcp.get_mut(&key) {
-                Some(c)
-                    if c.state == TcpState::SynSent
-                        && c.last_progress.elapsed() > Duration::from_secs(1) =>
-                {
+                Some(c) if c.state == TcpState::SynSent && c.last_progress.elapsed() > Duration::from_secs(1) => {
                     c.last_progress = Instant::now();
                     Some(c.isn)
                 }
@@ -1114,12 +961,7 @@ impl Nat {
             let remove = match self.tcp.get(&key) {
                 Some(c) => {
                     let done = c.fin_acked && c.guest_fin && c.to_host.is_empty();
-                    let stale = c.last_activity.elapsed()
-                        > Duration::from_secs(if c.state == TcpState::Established {
-                            7200
-                        } else {
-                            60
-                        });
+                    let stale = c.last_activity.elapsed() > Duration::from_secs(if c.state == TcpState::Established { 7200 } else { 60 });
                     done || stale || c.dead
                 }
                 None => false,
@@ -1127,18 +969,7 @@ impl Nat {
             if remove {
                 if let Some(c) = self.tcp.remove(&key) {
                     if c.dead && !(c.fin_acked && c.guest_fin) {
-                        let s = Seg {
-                            src: c.rip,
-                            dst: c.guest_ip,
-                            sport: c.rport,
-                            dport: c.guest_port,
-                            seq: c.snd_nxt,
-                            ack: c.rcv_nxt,
-                            flags: TCP_RST | TCP_ACK,
-                            wnd: 0,
-                            mss: None,
-                            data: &[],
-                        };
+                        let s = Seg { src: c.rip, dst: c.guest_ip, sport: c.rport, dport: c.guest_port, seq: c.snd_nxt, ack: c.rcv_nxt, flags: TCP_RST | TCP_ACK, wnd: 0, mss: None, data: &[] };
                         self.send_tcp(s);
                     }
                 }
@@ -1168,11 +999,7 @@ impl Nat {
 
 /// 10.0.2.2 is the host itself.
 fn map_dst(ip: Ipv4Addr) -> Ipv4Addr {
-    if ip == GATEWAY_IP {
-        Ipv4Addr::LOCALHOST
-    } else {
-        ip
-    }
+    if ip == GATEWAY_IP { Ipv4Addr::LOCALHOST } else { ip }
 }
 
 fn eth_frame(dst: [u8; 6], ethertype: u16, payload: &[u8]) -> Vec<u8> {
@@ -1250,32 +1077,8 @@ mod tests {
         f
     }
 
-    fn guest_tcp(
-        n: &mut Nat,
-        dst: Ipv4Addr,
-        sport: u16,
-        dport: u16,
-        seq: u32,
-        ack: u32,
-        flags: u8,
-        data: &[u8],
-    ) {
-        let s = tcp_segment(&Seg {
-            src: GUEST_IP,
-            dst,
-            sport,
-            dport,
-            seq,
-            ack,
-            flags,
-            wnd: 8192,
-            mss: if flags & TCP_SYN != 0 {
-                Some(1460)
-            } else {
-                None
-            },
-            data,
-        });
+    fn guest_tcp(n: &mut Nat, dst: Ipv4Addr, sport: u16, dport: u16, seq: u32, ack: u32, flags: u8, data: &[u8]) {
+        let s = tcp_segment(&Seg { src: GUEST_IP, dst, sport, dport, seq, ack, flags, wnd: 8192, mss: if flags & TCP_SYN != 0 { Some(1460) } else { None }, data });
         let p = ipv4_packet(1, GUEST_IP, dst, 6, &s);
         n.input(&guest_eth(&p, 0x0800));
     }
@@ -1356,16 +1159,7 @@ mod tests {
         assert_eq!(fl, TCP_SYN | TCP_ACK);
         assert_eq!(ack, 1001);
         guest_tcp(&mut n, GATEWAY_IP, 1025, port, 1001, isn + 1, TCP_ACK, &[]);
-        guest_tcp(
-            &mut n,
-            GATEWAY_IP,
-            1025,
-            port,
-            1001,
-            isn + 1,
-            TCP_ACK | TCP_PSH,
-            b"hello",
-        );
+        guest_tcp(&mut n, GATEWAY_IP, 1025, port, 1001, isn + 1, TCP_ACK | TCP_PSH, b"hello");
         let (_, ack, _, _) = tcp_of(&next(&mut n));
         assert_eq!(ack, 1006);
         let mut got = Vec::new();
@@ -1384,16 +1178,7 @@ mod tests {
         }
         assert_eq!(got.len(), 5000);
         assert!(got.iter().enumerate().all(|(i, &b)| b == i as u8));
-        guest_tcp(
-            &mut n,
-            GATEWAY_IP,
-            1025,
-            port,
-            1006,
-            expect,
-            TCP_ACK | TCP_FIN,
-            &[],
-        );
+        guest_tcp(&mut n, GATEWAY_IP, 1025, port, 1006, expect, TCP_ACK | TCP_FIN, &[]);
         let (_, ack, _, _) = tcp_of(&next(&mut n));
         assert_eq!(ack, 1007);
         n.poll();
