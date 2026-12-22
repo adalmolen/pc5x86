@@ -345,7 +345,7 @@ impl Vga {
         let off = a - 0xA_0000;
         if off >= 0x8000 {
             let port = off as u16 & !1;
-            let v = self.engine.read(port, &mut self.vram, &self.crtc);
+            let v = self.engine.read_mmio(port, &mut self.vram, &self.crtc);
             return if off & 1 != 0 { (v >> 8) as u8 } else { v as u8 };
         }
         // pixel transfer read
@@ -360,7 +360,7 @@ impl Vga {
             } else {
                 let w = (v as u16) << 8 | self.mmio_lo[0] as u16;
                 let port = off as u16 & !1;
-                self.engine.write(port, w, &mut self.vram, &self.crtc);
+                self.engine.write_mmio(port, w, &mut self.vram, &self.crtc);
             }
             return;
         }

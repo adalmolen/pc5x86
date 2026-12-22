@@ -176,7 +176,74 @@ impl Engine {
         }
     }
 
+    /// A 16-bit write through memory-mapped I/O (A8000h + offset): the
+    /// classic register offsets (8xE8..BxE8) and the packed registers at
+    /// 8100h-814Fh that the Trio64 also decodes.
+    pub fn write_mmio(&mut self, off: u16, v: u16, vram: &mut [u8], crtc: &[u8; 256]) {
+        let multi = |idx: u16| (0xBEE8u16, idx << 12 | (v & 0xFFF));
+        let (port, v) = match off {
+            0x8100 => (0x82E8, v),
+            0x8102 => (0x86E8, v),
+            0x8108 => (0x8AE8, v),
+            0x810A => (0x8EE8, v),
+            0x8110 => (0x92E8, v),
+            0x8118 => (0x9AE8, v),
+            0x811C => (0x9EE8, v),
+            0x8120 | 0xA2E8 => {
+                self.bkgd = (self.bkgd & 0xFFFF_0000) | v as u32;
+                return;
+            }
+            0x8122 | 0xA2EA => {
+                self.bkgd = (self.bkgd & 0xFFFF) | (v as u32) << 16;
+                return;
+            }
+            0x8124 | 0xA6E8 => {
+                self.frgd = (self.frgd & 0xFFFF_0000) | v as u32;
+                return;
+            }
+            0x8126 | 0xA6EA => {
+                self.frgd = (self.frgd & 0xFFFF) | (v as u32) << 16;
+                return;
+            }
+            0x8128 => (0xAAE8, v),
+            0x812C => (0xAEE8, v),
+            0x8130 => (0xB2E8, v),
+            0x8134 => (0xB6E8, v),
+            0x8136 => (0xBAE8, v),
+            0x8138 => multi(1),
+            0x813A => multi(2),
+            0x813C => multi(3),
+            0x813E => multi(4),
+            0x8140 => multi(0xA),
+            0x8142 => multi(0xD),
+            0x8144 => multi(0xE),
+            0x8146 => multi(0xF),
+            0x8148 => multi(0),
+            0x814A => (0x96E8, v),
+            0x8504 => (0x42E8, v),
+            0x850C => (0x4AE8, v),
+            _ => (off, v),
+        };
+        self.write(port, v, vram, crtc);
+    }
+
+    /// A 16-bit read through memory-mapped I/O.
+    pub fn read_mmio(&mut self, off: u16, vram: &mut [u8], crtc: &[u8; 256]) -> u16 {
+        let port = match off {
+            0x8100 => 0x82E8,
+            0x8102 => 0x86E8,
+            0x8118 => 0x9AE8,
+            0x814A => 0x96E8,
+            0x8504 => 0x42E8,
+            _ => off,
+        };
+        self.read(port, vram, crtc)
+    }
+
     pub fn write(&mut self, port: u16, v: u16, vram: &mut [u8], crtc: &[u8; 256]) {
+        if trace_s3() {
+            eprintln!("s3: {port:04X} <- {v:04X}");
+        }
         self.shadow[(port >> 10) as usize & 63] = v;
         match port {
             0x42E8 => {
@@ -639,4 +706,9 @@ impl Engine {
     pub fn pix_read_byte(&mut self, _vram: &mut [u8], _crtc: &[u8; 256]) -> u8 {
         self.read_fifo.pop_front().unwrap_or(0xFF)
     }
+}
+
+fn trace_s3() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("PC5X86_TRACE_S3").is_some())
 }

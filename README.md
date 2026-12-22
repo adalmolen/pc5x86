@@ -208,6 +208,15 @@ display driver for the **S3 Trio64** (from the S3 driver diskette) for
 (port 220, IRQ 5, DMA 1 and 5) and the **PS/2 mouse**. In Windows, click
 the picture to capture the mouse.
 
+The best display driver is S3's own Windows 3.1 driver for the Trio64
+(version 1.69.02, for example from
+[DOS Days](https://www.dosdays.co.uk/topics/Manufacturers/s3_downloads.php)):
+640x480 up to 1024x768 in 256, 32K, 64K or 16.7 million colours, with
+the 2D engine drawing. Install it with Windows Setup ("Other display"),
+or copy `S3TRIO.DRV`, `VDDS3764.386` and `VGA_ENG.3GR` and set
+`screen-size` and `color-format` in the `[DISPLAY]` section of
+`SYSTEM.INI`.
+
 For 1024x768 in 65,536 or 16.7 million colours without a vendor driver,
 the free VESA driver [vbesvga.drv](https://github.com/PluMGMK/vbesvga.drv)
 works well: run its `SETUP.EXE` from DOS and pick 1024x768 with 16 or 24
@@ -216,8 +225,8 @@ the VESA BIOS.
 
 Without extra drivers, Windows Setup's "VGA" and "Super VGA (800x600,
 16 colors)" work. The "Super VGA ... 256 colors" entries are for chips of
-other makers and do not find this card; use vbesvga.drv with 8 bits for
-256 colours instead. For MIDI music add the "Ad Lib" driver in Control
+other makers and do not find this card; use the S3 driver (or vbesvga.drv
+with 8 bits) for 256 colours instead. For MIDI music add the "Ad Lib" driver in Control
 Panel > Drivers (it plays through the card's FM chip) and keep the MIDI
 Mapper on the "Ad Lib" setup.
 
