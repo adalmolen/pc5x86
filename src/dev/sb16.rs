@@ -207,6 +207,9 @@ impl Sb16 {
     }
 
     pub fn io_read(&mut self, port: u16) -> Option<u8> {
+        if trace_opl() && (0x388..=0x38B).contains(&port) {
+            eprintln!("opl: in {port:03X} = {:02X}", self.opl.read_status());
+        }
         match port {
             0x388 | 0x38A => return Some(self.opl.read_status()),
             0x389 | 0x38B => return Some(0xFF),
@@ -238,6 +241,9 @@ impl Sb16 {
 
     /// Returns false when the port does not belong to the card.
     pub fn io_write(&mut self, port: u16, v: u8) -> bool {
+        if trace_opl() && (0x388..=0x38B).contains(&port) {
+            eprintln!("opl: out {port:03X} {v:02X}");
+        }
         match port {
             0x388 => {
                 self.opl.addr[0] = v;
@@ -606,4 +612,9 @@ impl Sb16 {
         let r = (dr * vr + fr as f32 * 2.0 * fmr + cdr) * mr;
         (l, r)
     }
+}
+
+fn trace_opl() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("PC5X86_TRACE_OPL").is_some())
 }

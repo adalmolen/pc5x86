@@ -73,6 +73,8 @@ pub struct Devices {
     pub fx: Fx,
     pub trace_fdc: bool,
     pub reset_request: bool,
+    /// debugging: start a step trace of this many instructions
+    pub trace_req: u32,
     pub hostfs: Option<HostFs>,
     /// host drive (primary slave) visible to software
     pub host_visible: bool,
@@ -125,6 +127,7 @@ impl Devices {
             fx: Fx::default(),
             trace_fdc: std::env::var_os("PC5X86_TRACE_FDC").is_some(),
             reset_request: false,
+            trace_req: 0,
             hostfs: None,
             host_visible: false,
             host_dirty_at: 0,
@@ -557,6 +560,9 @@ pub fn io_read8(b: &mut Bus, port: u16) -> u8 {
         0x201 => 0xFF,
         0x220..=0x22F | 0x388..=0x38B | 0x330 | 0x331 => {
             sync(b);
+            if std::env::var_os("PC5X86_TRACE_OPL").is_some() {
+                eprintln!("opl: t={}", b.dev.now);
+            }
             b.dev.sb.io_read(port).unwrap_or(0xFF)
         }
         0x3F8..=0x3FF => b.dev.uart[0].read(port),
@@ -654,6 +660,12 @@ pub fn io_write8(b: &mut Bus, port: u16, v: u8) {
         }
         0x220..=0x22F | 0x388..=0x38B | 0x330 | 0x331 => {
             sync(b);
+            if let Some(n) = std::env::var_os("PC5X86_TRACE_OPL") {
+                eprintln!("opl: t={}", b.dev.now);
+                if port == 0x389 && (v == 0x21 || std::env::var_os("PC5X86_TRACE_OPL_EARLY").is_some() && v == 0xFF) {
+                    b.dev.trace_req = n.to_str().and_then(|s| s.parse().ok()).unwrap_or(0);
+                }
+            }
             b.dev.sb.io_write(port, v);
         }
         0x3F8..=0x3FF => b.dev.uart[0].write(port, v),
@@ -842,6 +854,10 @@ impl Machine {
             }
             // execute until the next device tick
             let limit = ns_to_cycles(self.next_tick.min(until));
+            if self.bus.dev.trace_req > 0 {
+                self.trace_steps = self.bus.dev.trace_req;
+                self.bus.dev.trace_req = 0;
+            }
             if self.bios.trace_after_mode > 0 {
                 self.trace_steps = self.bios.trace_after_mode;
                 self.bios.trace_after_mode = 0;

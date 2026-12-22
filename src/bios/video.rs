@@ -1228,7 +1228,13 @@ pub fn int10(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64) {
     }
     match f {
         0x00 => {
-            set_mode(b, c, bus, al(c));
+            if al(c) & 0x7F == 0x6A {
+                // 800x600 in 16 colours, the "Super VGA" mode number many
+                // drivers (Windows 3.1 SUPERVGA.DRV) set through AH=00
+                set_vesa_mode(b, c, bus, 0x6A | if al(c) & 0x80 != 0 { 0x8000 } else { 0 });
+            } else {
+                set_mode(b, c, bus, al(c));
+            }
             // Let a driver that traps the VGA ports (Windows 386 enhanced
             // mode) see the new register values: return through the replay
             // routine instead of the IRET.
@@ -1764,6 +1770,10 @@ fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
                 vbe_ok(c);
             } else if set_vesa_mode(b, c, bus, req) {
                 vbe_ok(c);
+                if c.seg[CS].sel == VROM_SEG && c.eip == OFF_INT10 as u32 + 6 {
+                    queue_replay(bus);
+                    c.eip = OFF_REPLAY as u32;
+                }
             } else {
                 vbe_fail(c);
             }

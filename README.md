@@ -214,6 +214,13 @@ works well: run its `SETUP.EXE` from DOS and pick 1024x768 with 16 or 24
 bits. It needs no changes to the PC; it uses the linear frame buffer of
 the VESA BIOS.
 
+Without extra drivers, Windows Setup's "VGA" and "Super VGA (800x600,
+16 colors)" work. The "Super VGA ... 256 colors" entries are for chips of
+other makers and do not find this card; use vbesvga.drv with 8 bits for
+256 colours instead. For MIDI music add the "Ad Lib" driver in Control
+Panel > Drivers (it plays through the card's FM chip) and keep the MIDI
+Mapper on the "Ad Lib" setup.
+
 Windows 3.1 also works with `EMM386` and `DOS=HIGH,UMB` in `CONFIG.SYS`.
 
 ### 4. The network
