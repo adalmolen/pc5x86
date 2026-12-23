@@ -125,13 +125,25 @@ quick POST on or off, and load the defaults. **F10** saves and restarts,
 
 ## Where everything is
 
-On first start the application creates a folder:
+On first start a small set-up window asks for a name for your PC and its
+memory. The PC gets its own folder with that name in your home folder,
+for example:
 
-* Windows: `C:\Users\<name>\PC5x86`
-* macOS: `/Users/<name>/PC5x86`
-* Linux: `/home/<name>/PC5x86`
+* Windows: `C:\Users\<you>\Retro 486`
+* macOS: `/Users/<you>/Retro 486`
+* Linux: `/home/<you>/Retro 486`
 
-It contains:
+The name also appears in the window title. When the folder is ready, the
+set-up window asks whether to switch the PC on. From then on PC-5x86 starts
+that PC directly. **Set up another PC...** in the F12 menu makes another
+one (each with its own hard disk and settings) and starts it; the last PC
+set up is the one that starts next time.
+
+If you used PC-5x86 before this version, your existing `PC5x86` folder is
+kept: the set-up window then only asks for a name and renames the folder
+(press Esc to keep it as it is).
+
+The PC's folder contains:
 
 * `pc5x86.toml`: the settings (see below).
 * `hdd-c.img`: hard disk C: (512 MB). Created empty.
@@ -139,7 +151,10 @@ It contains:
 * `HOST`: this folder is hard disk **D:** in DOS.
 * `floppies` and `cdroms`: the default folders for diskette and CD images.
 
-To use a different folder, set the environment variable `PC5X86_HOME`.
+Which PC starts is remembered in `current-pc.txt` in
+`~/Library/Application Support/PC-5x86` (macOS), `%APPDATA%\PC-5x86`
+(Windows) or `~/.config/pc5x86` (Linux). To use a different folder for one
+start, set the environment variable `PC5X86_HOME`.
 
 ## Step by step
 
@@ -293,6 +308,7 @@ PC off itself (APM).
 
 | Setting | Meaning | Default |
 |---|---|---|
+| `name` | name of the PC (window title) | chosen at set-up |
 | `hdd` | image for C: | `hdd-c.img` |
 | `floppy_a` | diskette at start-up | empty |
 | `cdrom` | CD image at start-up | empty |
@@ -311,7 +327,7 @@ PC off itself (APM).
 | `window_scale` | 2.0 = window twice as large | `1.0` |
 | `floppy_dir`, `cdrom_dir` | start folders for the file dialogs | `floppies`, `cdroms` |
 
-Paths are relative to the PC5x86 folder unless they are absolute. The
+Paths are relative to the PC's folder unless they are absolute. The
 settings and the chosen images are saved when you quit.
 
 ## Starting from the command line
@@ -326,6 +342,8 @@ pc5x86 --no-host                without D:
 pc5x86 --network                with the network on
 pc5x86 --boot a|c|cd            boot only from this drive
 pc5x86 --config file.toml       a different settings file
+pc5x86 --memory 16              16 MB of memory for this start
+pc5x86 --new-pc                 set up another PC
 pc5x86 --help                   all options
 ```
 

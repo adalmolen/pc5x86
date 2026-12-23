@@ -761,10 +761,11 @@ enum Action {
     CtrlAltDel,
     Reset,
     Power,
+    NewPc,
     Quit,
 }
 
-const MENU: [Action; 17] = [
+const MENU: [Action; 18] = [
     Action::FloppyInsert,
     Action::FloppyEject,
     Action::NewDisk,
@@ -781,6 +782,7 @@ const MENU: [Action; 17] = [
     Action::CtrlAltDel,
     Action::Reset,
     Action::Power,
+    Action::NewPc,
     Action::Quit,
 ];
 
@@ -840,6 +842,7 @@ impl Ui {
             Action::CtrlAltDel => "Ctrl+Alt+Del (warm boot)".into(),
             Action::Reset => "Reset button (cold boot)".into(),
             Action::Power => format!("Power button                    {}", on_off(self.powered)),
+            Action::NewPc => "Set up another PC... (quits this one)".into(),
             Action::Quit => "Quit".into(),
         }
     }
@@ -933,6 +936,13 @@ impl Ui {
                 }
             }
             Action::Power => self.toggle_power(m),
+            Action::NewPc => {
+                // the new PC starts in a new process once this one has quit
+                match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--new-pc").spawn()) {
+                    Ok(_) => self.quit = true,
+                    Err(e) => self.message(format!("Cannot start the set-up: {e}")),
+                }
+            }
             Action::Quit => self.quit = true,
         }
     }
@@ -1136,7 +1146,7 @@ fn draw_soft_cursor(m: &Machine, f: &mut Frame) {
 // ----------------------------------------------------------------- main loop
 pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
     let scale = if cfg.window_scale >= 1.9 { Scale::X2 } else { Scale::X1 };
-    let title = format!("PC-5x86  -  AMD 5x86-133, {} MB, S3 Trio64, Sound Blaster 16  ·  F12 = menu", m.bus.ram.len() >> 20);
+    let title = format!("{}  -  AMD 5x86-133, {} MB, S3 Trio64, Sound Blaster 16  ·  F12 = menu", cfg.name, m.bus.ram.len() >> 20);
     let mut win = match Window::new(
         &title,
         W,

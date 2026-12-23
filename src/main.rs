@@ -16,6 +16,7 @@ struct Args {
     no_host: bool,
     network: bool,
     memory: Option<u32>,
+    setup: bool,
     headless: bool,
     seconds: f64,
     type_text: Vec<(f64, String)>,
@@ -41,6 +42,7 @@ fn usage() -> ! {
          --no-host            do not offer a host folder\n\
          --network            network (NAT) on\n\
          --memory MB          installed memory, 2 - 64 MB (default 8)\n\
+         --new-pc             set up another PC (name, memory, folder)\n\
          --config FILE        settings file (default ~/PC5x86/pc5x86.toml)\n\
          --boot a|c|cd        boot from this drive only\n\
          --headless           run without a window (testing)\n\
@@ -67,6 +69,7 @@ fn parse_args() -> Args {
         no_host: false,
         network: false,
         memory: None,
+        setup: false,
         headless: false,
         seconds: 10.0,
         type_text: Vec::new(),
@@ -93,6 +96,7 @@ fn parse_args() -> Args {
             "--no-host" => a.no_host = true,
             "--network" => a.network = true,
             "--memory" => a.memory = val().parse().ok(),
+            "--new-pc" => a.setup = true,
             "--headless" => a.headless = true,
             "--seconds" => a.seconds = val().parse().unwrap_or(10.0),
             "--boot" => {
@@ -178,7 +182,14 @@ fn save_wav(samples: &[f32], path: &std::path::Path) {
 
 fn main() {
     let args = parse_args();
-    let base = config::data_dir();
+    let mut base = config::data_dir();
+    #[cfg(feature = "gui")]
+    if !args.headless && args.config.is_none() {
+        match pick_pc(args.setup) {
+            Some(dir) => base = dir,
+            None => return,
+        }
+    }
     let cfg_path = args.config.clone().unwrap_or_else(|| base.join("pc5x86.toml"));
     let base = cfg_path.parent().map(|p| p.to_path_buf()).unwrap_or(base);
     let mut cfg = if args.headless && args.config.is_none() { Config::default() } else { Config::load_or_create(&cfg_path) };
@@ -291,6 +302,21 @@ fn main() {
                 }
             }
             m.periodic_host();
+            // debugging: PC5X86_SHOTS=prefix:from:every saves screenshots
+            if let Ok(spec) = std::env::var("PC5X86_SHOTS") {
+                let f: Vec<&str> = spec.split(':').collect();
+                if let (Some(pre), Some(from), Some(every)) = (f.first(), f.get(1).and_then(|v| v.parse::<f64>().ok()), f.get(2).and_then(|v| v.parse::<f64>().ok())) {
+                    let (from, every) = ((from * 1e9) as u64, ((every * 1e9) as u64).max(step));
+                    if t >= from && (t - from) % every < step {
+                        save_ppm(&mut m, std::path::Path::new(&format!("{pre}{:06.1}.ppm", t as f64 / 1e9)));
+                        let txt = m.screen_text();
+                        let v = &m.bus.dev.vga;
+                        let nz = (0..0x8000usize).filter(|i| v.vram[i << 2] != 0).count();
+                        let nzb = (0x8000..0x10000usize).filter(|i| v.vram[i << 2] != 0).count();
+                        eprintln!("shot {:.1} misc {:02X} seq {:02X?} gc {:02X?} crtc {:02X?} ext31 {:02X} 35 {:02X} 51 {:02X} 6A {:02X} 3A {:02X} 53 {:02X} nz0 {nz} nz1 {nzb} text {:?}", t as f64 / 1e9, v.misc, &v.seq[..5], &v.gc[..9], &v.crtc[..25], v.crtc[0x31], v.crtc[0x35], v.crtc[0x51], v.crtc[0x6A], v.crtc[0x3A], v.crtc[0x53], txt.split_whitespace().take(12).collect::<Vec<_>>());
+                    }
+                }
+            }
             if args.trace && t % 500_000_000 == 0 {
                 let p = &m.bus.dev.pic;
                 eprintln!(
@@ -353,5 +379,28 @@ fn main() {
     {
         eprintln!("pc5x86: built without window support; use --headless");
         let _ = (cfg, cfg_path, base);
+    }
+}
+
+/// The folder of the PC to start: the last one used, or a new one made with
+/// the set-up window. None when the user does not want to start a PC.
+#[cfg(feature = "gui")]
+fn pick_pc(setup: bool) -> Option<std::path::PathBuf> {
+    let registered = std::fs::read_to_string(pc5x86::profile::registry_path()).is_ok();
+    let current = pc5x86::profile::current();
+    if std::env::var_os("PC5X86_HOME").is_some() {
+        return current;
+    }
+    match current {
+        // a PC from before PCs had names: offer to name it once
+        Some(dir) if !registered && !setup => match pc5x86::wizard::run(Some(dir.clone())) {
+            Some(o) => o.start.then_some(o.dir),
+            None => {
+                let _ = pc5x86::profile::set_current(&dir);
+                Some(dir)
+            }
+        },
+        Some(dir) if !setup => Some(dir),
+        _ => pc5x86::wizard::run(None).and_then(|o| o.start.then_some(o.dir)),
     }
 }

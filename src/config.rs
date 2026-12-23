@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug)]
 pub struct Config {
+    /// Name of this PC (window title).
+    pub name: String,
     /// Hard disk image for drive C: (512 MB). Created empty when missing.
     pub hdd: String,
     /// Diskette image in drive A: at power on.
@@ -48,6 +50,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
+            name: "PC-5x86".into(),
             hdd: "hdd-c.img".into(),
             floppy_a: String::new(),
             cdrom: String::new(),
@@ -166,6 +169,7 @@ impl Config {
                 continue;
             };
             let ok = match (k, v) {
+                ("name", Value::Str(s)) => (c.name = s, true).1,
                 ("hdd", Value::Str(s)) => (c.hdd = s, true).1,
                 ("floppy_a", Value::Str(s)) => (c.floppy_a = s, true).1,
                 ("cdrom", Value::Str(s)) => (c.cdrom = s, true).1,
@@ -197,6 +201,7 @@ impl Config {
         let mut s = String::from("# PC-5x86 emulator settings\n# Paths are relative to this folder unless absolute.\n\n");
         let b = |v: bool| if v { "true" } else { "false" };
         let list: Vec<String> = self.port_forward.iter().map(|x| esc(x)).collect();
+        s += &format!("name = {}\n", esc(&self.name));
         s += &format!("hdd = {}\n", esc(&self.hdd));
         s += &format!("floppy_a = {}\n", esc(&self.floppy_a));
         s += &format!("cdrom = {}\n", esc(&self.cdrom));
