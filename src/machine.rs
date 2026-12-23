@@ -717,6 +717,15 @@ impl Machine {
         Machine { cpu: Cpu::new(), bus, bios, turbo: true, powered: false, trace: false, next_tick: 0, trace_irq: std::env::var("PC5X86_TRACE_IRQ").ok().and_then(|v| v.parse().ok()).unwrap_or(0), trace_steps: 0, watch_last: 0, watch_lin: std::env::var("PC5X86_WATCH_LIN").ok().and_then(|v| u32::from_str_radix(&v, 16).ok()) }
     }
 
+    /// Change the installed memory (MB, clamped to the supported range).
+    /// Takes effect at the next power on.
+    pub fn set_memory_mb(&mut self, mb: u32) {
+        let mb = mb.clamp(crate::bus::RAM_MB_MIN, crate::bus::RAM_MB_MAX);
+        self.bus.ram = vec![0; mb as usize * 1024 * 1024];
+        self.bus.dev.cmos.ext_kb = self.bus.ext_kb() as u16;
+        self.bus.dev.cmos.config_bytes();
+    }
+
     pub fn now(&self) -> u64 {
         cycles_to_ns(self.cpu.cycles)
     }

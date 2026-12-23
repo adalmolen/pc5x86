@@ -1,7 +1,7 @@
 # PC-5x86: a mid-1990s 486 PC as an application
 
 PC-5x86 recreates a fictional mid-1990s midi-tower PC with an AMD Am5x86-133
-processor, 8 MB of memory, a 512 MB hard disk, an S3 Trio64 PCI video card,
+processor, 8 MB of memory (2 to 64 MB in the settings), a 512 MB hard disk, an S3 Trio64 PCI video card,
 a Sound Blaster 16, a 4x CD-ROM drive, a 3½" diskette drive, a mouse and a
 network card. It comes with its own 17" SVGA monitor on the screen, a beige
 tower with a red MHz display, LEDs and buttons, and the sounds of the fans,
@@ -41,7 +41,7 @@ There is nothing to install or build.
 | Component | Emulation |
 |---|---|
 | Processor | AMD Am5x86-133 (486 class): real, protected and virtual-8086 mode, paging, 16 KB write-back cache, built-in FPU. Turbo off gives roughly a 25 MHz 486 |
-| Memory | 8 MB: 640 KB conventional + 7 MB extended, A20 via the keyboard controller and port 92h |
+| Memory | 8 MB by default (`memory_mb`, 2 - 64 MB): 640 KB conventional + the rest extended, A20 via the keyboard controller and port 92h |
 | Chipset | PCI host bridge, two 8259 interrupt controllers, 8254 timer, two 8237 DMA controllers, CMOS clock with battery-backed settings |
 | Hard disk C: | 512 MB IDE (1040 cylinders, 16 heads, 63 sectors, LBA), file `hdd-c.img` |
 | Diskette A: | 3½" 1.44 MB (also 720 KB) |
@@ -60,7 +60,8 @@ Pentium FDIV case (which the Am5x86 gets right).
 
 ## That 1990s feeling
 
-* An Award-style BIOS start-up screen with a memory count up to 8192 KB, a
+* An Award-style BIOS start-up screen with a memory count up to the
+  installed memory (8192 KB by default), a
   summary table and a list of PCI devices. Press **Del** for BIOS Setup.
 * The monitor: an off-white 17" SVGA monitor with a power LED that turns
   orange in stand-by. 1024x768 is shown pixel for pixel; every other mode
@@ -301,6 +302,7 @@ PC off itself (APM).
 | `port_forward` | incoming connections, e.g. `["tcp:8080:80"]` | `[]` |
 | `mac_address` | the network card's address | `52:54:00:12:34:56` |
 | `authentic_disk_speed` | disks as fast as in 1995 | `true` |
+| `memory_mb` | installed memory in MB, 2 - 64; takes effect at the next start | `8` |
 | `turbo` | 133 MHz (off: about 25 MHz) | `true` |
 | `unlimited_speed` | run as fast as your computer can | `false` |
 | `drive_sounds` | fan and drive sounds | `true` |

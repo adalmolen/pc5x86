@@ -26,6 +26,8 @@ pub struct Config {
     pub mac_address: String,
     /// Diskette, hard disk and CD-ROM at the speed of the real drives.
     pub authentic_disk_speed: bool,
+    /// Installed memory in MB (2 - 64).
+    pub memory_mb: u32,
     /// 133 MHz (on) or about 25 MHz 486 speed (off).
     pub turbo: bool,
     /// Run the CPU as fast as the host can.
@@ -55,6 +57,7 @@ impl Default for Config {
             port_forward: Vec::new(),
             mac_address: "52:54:00:12:34:56".into(),
             authentic_disk_speed: true,
+            memory_mb: 8,
             turbo: true,
             unlimited_speed: false,
             drive_sounds: true,
@@ -172,6 +175,7 @@ impl Config {
                 ("port_forward", Value::List(l)) => (c.port_forward = l, true).1,
                 ("mac_address", Value::Str(s)) => (c.mac_address = s, true).1,
                 ("authentic_disk_speed", Value::Bool(b)) => (c.authentic_disk_speed = b, true).1,
+                ("memory_mb", Value::Num(x)) => (c.memory_mb = (x as u32).clamp(crate::bus::RAM_MB_MIN, crate::bus::RAM_MB_MAX), true).1,
                 ("turbo", Value::Bool(b)) => (c.turbo = b, true).1,
                 ("unlimited_speed", Value::Bool(b)) => (c.unlimited_speed = b, true).1,
                 ("drive_sounds", Value::Bool(b)) => (c.drive_sounds = b, true).1,
@@ -202,6 +206,7 @@ impl Config {
         s += &format!("port_forward = [{}]\n", list.join(", "));
         s += &format!("mac_address = {}\n", esc(&self.mac_address));
         s += &format!("authentic_disk_speed = {}\n", b(self.authentic_disk_speed));
+        s += &format!("memory_mb = {}\n", self.memory_mb);
         s += &format!("turbo = {}\n", b(self.turbo));
         s += &format!("unlimited_speed = {}\n", b(self.unlimited_speed));
         s += &format!("drive_sounds = {}\n", b(self.drive_sounds));

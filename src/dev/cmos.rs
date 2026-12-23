@@ -21,6 +21,8 @@ pub struct Cmos {
     pub now: u64,
     next_periodic: u64,
     last_second: i64,
+    /// extended memory in KB reported in the configuration bytes
+    pub ext_kb: u16,
 }
 
 fn bcd(v: i64) -> u8 {
@@ -36,7 +38,7 @@ impl Cmos {
         if let Some(s) = saved.filter(|_| valid) {
             ram.copy_from_slice(s);
         }
-        let mut c = Cmos { ram, index: 0, nmi_disabled: false, base: hosttime::local_now(), now: 0, next_periodic: 0, last_second: 0 };
+        let mut c = Cmos { ram, index: 0, nmi_disabled: false, base: hosttime::local_now(), now: 0, next_periodic: 0, last_second: 0, ext_kb: 7168 };
         if !valid || !c.options_valid() {
             c.load_defaults();
         }
@@ -72,7 +74,7 @@ impl Cmos {
     /// Hardware description bytes and the standard checksum.
     pub fn config_bytes(&mut self) {
         let base_kb = 640u16;
-        let ext_kb = 7168u16;
+        let ext_kb = self.ext_kb;
         self.ram[0x12] = 0xF0; // drive C: extended type, no second (D: is reported by the BIOS itself)
         self.ram[0x19] = 47;
         self.ram[0x1A] = 0;

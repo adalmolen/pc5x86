@@ -828,7 +828,7 @@ impl Bios {
                 cpu.set_flag(ZF, true);
             }
             0x88 => {
-                set16(cpu, EAX, 7168);
+                set16(cpu, EAX, bus.ext_kb().min(0xFFFF) as u16);
                 set_cf(cpu, false);
             }
             0x89 => {
@@ -864,10 +864,11 @@ impl Bios {
             }
             0xE8 => match al(cpu) {
                 0x01 => {
-                    set16(cpu, EAX, 7168);
-                    set16(cpu, EBX, 0);
-                    set16(cpu, ECX, 7168);
-                    set16(cpu, EDX, 0);
+                    let (lo, hi) = e801(bus);
+                    set16(cpu, EAX, lo);
+                    set16(cpu, EBX, hi);
+                    set16(cpu, ECX, lo);
+                    set16(cpu, EDX, hi);
                     set_cf(cpu, false);
                 }
                 0x20 if cpu.r[EDX] == 0x534D_4150 => {
@@ -875,7 +876,7 @@ impl Bios {
                         (0, 0x9FC00, 1),
                         (0x9FC00, 0x400, 2),
                         (0xE0000, 0x20000, 2),
-                        (0x10_0000, 0x70_0000, 1),
+                        (0x10_0000, bus.ram.len() as u64 - 0x10_0000, 1),
                         (0xFFFE_0000, 0x2_0000, 2),
                     ];
                     let i = cpu.r[EBX] as usize;
@@ -896,10 +897,11 @@ impl Bios {
                     set_cf(cpu, false);
                 }
                 0x81 => {
-                    cpu.r[EAX] = 7168;
-                    cpu.r[EBX] = 0;
-                    cpu.r[ECX] = 7168;
-                    cpu.r[EDX] = 0;
+                    let (lo, hi) = e801(bus);
+                    cpu.r[EAX] = lo as u32;
+                    cpu.r[EBX] = hi as u32;
+                    cpu.r[ECX] = lo as u32;
+                    cpu.r[EDX] = hi as u32;
                     set_cf(cpu, false);
                 }
                 _ => {
@@ -1177,4 +1179,10 @@ pub(crate) fn int74_return(params: bool) -> u16 {
 pub fn mouse_cursor_update(m: &mut Machine) {
     let Machine { cpu, bus, bios, .. } = m;
     mouse::update_soft_cursor(bios, cpu, bus);
+}
+
+/// INT 15h E801h: KB between 1 and 16 MB, 64 KB blocks above 16 MB.
+fn e801(bus: &Bus) -> (u16, u16) {
+    let ext = bus.ext_kb();
+    (ext.min(15 * 1024) as u16, (ext.saturating_sub(15 * 1024) / 64) as u16)
 }

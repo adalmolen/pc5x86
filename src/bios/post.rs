@@ -29,7 +29,6 @@ pub struct Post {
     summary_until: u64,
 }
 
-const TOTAL_KB: u32 = 8192;
 
 fn cp437(s: &str) -> Vec<u8> {
     s.chars()
@@ -237,7 +236,7 @@ fn summary(b: &mut Bios, c: &Cpu, bus: &mut Bus) {
         "║                   PC-5x86 System Configuration  (C) 1995                    ║".to_string(),
         "╠══════════════════════════════════════╤══════════════════════════════════════╣".to_string(),
         format!("║ CPU Type        : {:<19}│ Base Memory      : {:<18}║", "AMD-X5-133", "640K"),
-        format!("║ Co-Processor    : {:<19}│ Extended Memory  : {:<18}║", "Installed", "7168K"),
+        format!("║ Co-Processor    : {:<19}│ Extended Memory  : {:<18}║", "Installed", format!("{}K", bus.ext_kb())),
         format!("║ CPU Clock       : {:<19}│ Cache Memory     : {:<18}║", "133MHz", "16K WB internal"),
         "╟──────────────────────────────────────┼──────────────────────────────────────╢".to_string(),
         format!("║ Diskette A:     : {:<19}│ Display Type     : {:<18}║", fl, "PCI SVGA, 4MB"),
@@ -495,7 +494,7 @@ pub fn service(m: &mut Machine) {
         b.post.kb = 0;
         b.post.setup_requested = false;
         if warm || b.quick_boot {
-            mem_line(b, c, bus, TOTAL_KB, true);
+            mem_line(b, c, bus, bus.ram.len() as u32 / 1024, true);
             b.post.stage = Stage::Detect;
             b.post.next_at = now + if warm { 100_000_000 } else { 300_000_000 };
         } else {
@@ -523,8 +522,10 @@ pub fn service(m: &mut Machine) {
     match b.post.stage {
         Stage::Init => {}
         Stage::MemCount => {
-            b.post.kb = (b.post.kb + 64).min(TOTAL_KB);
-            let done = b.post.kb >= TOTAL_KB;
+            // the count takes about the same time for every memory size
+            let total = bus.ram.len() as u32 / 1024;
+            b.post.kb = (b.post.kb + (total / 128).max(64)).min(total);
+            let done = b.post.kb >= total;
             mem_line(b, c, bus, b.post.kb, done);
             if done {
                 bus.dev.fx.floppy_motor = false;

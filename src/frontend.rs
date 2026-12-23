@@ -1136,8 +1136,9 @@ fn draw_soft_cursor(m: &Machine, f: &mut Frame) {
 // ----------------------------------------------------------------- main loop
 pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
     let scale = if cfg.window_scale >= 1.9 { Scale::X2 } else { Scale::X1 };
+    let title = format!("PC-5x86  -  AMD 5x86-133, {} MB, S3 Trio64, Sound Blaster 16  ·  F12 = menu", m.bus.ram.len() >> 20);
     let mut win = match Window::new(
-        "PC-5x86  -  AMD 5x86-133, 8 MB, S3 Trio64, Sound Blaster 16  ·  F12 = menu",
+        &title,
         W,
         H,
         WindowOptions { resize: true, scale, scale_mode: ScaleMode::AspectRatioStretch, ..WindowOptions::default() },

@@ -13,6 +13,9 @@
 use crate::machine::Devices;
 
 pub const RAM_SIZE: usize = 8 * 1024 * 1024;
+/// Memory sizes the settings accept (MB).
+pub const RAM_MB_MIN: u32 = 2;
+pub const RAM_MB_MAX: u32 = 64;
 pub const LFB_BASE: u32 = 0xE000_0000;
 
 pub struct Bus {
@@ -32,6 +35,11 @@ pub struct Bus {
 }
 
 impl Bus {
+    /// Extended memory above 1 MB in KB.
+    pub fn ext_kb(&self) -> u32 {
+        (self.ram.len() as u32 / 1024).saturating_sub(1024)
+    }
+
     pub fn new(ram_size: usize) -> Bus {
         Bus {
             ram: vec![0; ram_size],

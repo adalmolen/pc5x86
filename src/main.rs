@@ -15,6 +15,7 @@ struct Args {
     host_dir: Option<PathBuf>,
     no_host: bool,
     network: bool,
+    memory: Option<u32>,
     headless: bool,
     seconds: f64,
     type_text: Vec<(f64, String)>,
@@ -30,7 +31,7 @@ struct Args {
 
 fn usage() -> ! {
     println!(
-        "PC-5x86 emulator (AMD Am5x86-133, 8 MB, S3 Trio64, Sound Blaster 16)\n\n\
+        "PC-5x86 emulator (AMD Am5x86-133, S3 Trio64, Sound Blaster 16)\n\n\
          usage: pc5x86 [image] [options]\n\n\
          image                diskette (.img/.ima) or CD (.iso/.cue) image\n\
          --floppy-a IMAGE     diskette image in drive A: (3.5\")\n\
@@ -39,6 +40,7 @@ fn usage() -> ! {
          --host-dir FOLDER    host folder offered as drive D:\n\
          --no-host            do not offer a host folder\n\
          --network            network (NAT) on\n\
+         --memory MB          installed memory, 2 - 64 MB (default 8)\n\
          --config FILE        settings file (default ~/PC5x86/pc5x86.toml)\n\
          --boot a|c|cd        boot from this drive only\n\
          --headless           run without a window (testing)\n\
@@ -64,6 +66,7 @@ fn parse_args() -> Args {
         host_dir: None,
         no_host: false,
         network: false,
+        memory: None,
         headless: false,
         seconds: 10.0,
         type_text: Vec::new(),
@@ -89,6 +92,7 @@ fn parse_args() -> Args {
             "--host-dir" => a.host_dir = Some(abs(val())),
             "--no-host" => a.no_host = true,
             "--network" => a.network = true,
+            "--memory" => a.memory = val().parse().ok(),
             "--headless" => a.headless = true,
             "--seconds" => a.seconds = val().parse().unwrap_or(10.0),
             "--boot" => {
@@ -196,6 +200,9 @@ fn main() {
     if args.network {
         cfg.network = true;
     }
+    if let Some(mb) = args.memory {
+        cfg.memory_mb = mb.clamp(pc5x86::bus::RAM_MB_MIN, pc5x86::bus::RAM_MB_MAX);
+    }
 
     let mut m = Machine::new();
     if !args.headless {
@@ -206,6 +213,7 @@ fn main() {
             m.bus.dev.cmos = dev::cmos::Cmos::new(Some(&saved));
         }
     }
+    m.set_memory_mb(cfg.memory_mb);
     if let Some(p) = Config::resolve(&base, &cfg.hdd)
         && let Err(e) = m.open_hdd(&p)
     {
