@@ -394,14 +394,4 @@ impl Bus {
         self.fdc_irq(400.0);
     }
 
-    pub fn fdc_tick(&mut self) {
-        if let Some(t) = self.dev.fdc.irq_at
-            && self.dev.now >= t
-        {
-            self.dev.fdc.irq_at = None;
-            if self.dev.fdc.dor & 0x08 != 0 {
-                self.dev.pic.raise(6);
-            }
-        }
-    }
 }

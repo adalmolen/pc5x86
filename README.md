@@ -294,7 +294,10 @@ from the CD inside Windows 3.1. Windows 95 recognises the S3 Trio64 by itself
 and runs it at 640x480 with 256 colours; under Display Properties you can
 pick a higher resolution or more colours afterwards. The hard disk uses
 Windows 95's own 32-bit driver (no "MS-DOS compatibility mode"), and the
-Sound Blaster 16 works with the driver Windows 95 installs.
+Sound Blaster 16 works with the driver Windows 95 installs. The MS-DOS
+Prompt runs in a window or full screen (Alt+Enter). Known issue: after
+switching a DOS box from full screen back to a window, its next output can
+land on the desktop; close and reopen the prompt if that happens.
 
 ## The host folder D:
 
@@ -364,7 +367,9 @@ variables `PC5X86_TRACE_INT10`, `_INT13`, `_INT33`, `_ROM`, `_NET`, `_FDC`,
 `_IRQ`, `_FPU`, `_SB` and `_S3CMD` print more; `PC5X86_SHOTS=prefix:from:every`
 saves a screenshot every few seconds of emulated time, `PC5X86_TRACE_IO=SECONDS`
 prints all port I/O from that moment and `PC5X86_CLOCK=UNIX_SECONDS` fixes the
-real-time clock so that runs repeat exactly.
+real-time clock so that runs repeat exactly. At the end of a headless run
+`PC5X86_DUMP_RAM=file` and `PC5X86_DUMP_VRAM=file` save memory and
+`PC5X86_DUMP_REGS=1` prints the video registers.
 
 ## Building it yourself (not needed)
 

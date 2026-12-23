@@ -230,6 +230,17 @@ impl Devices {
                 }
             }
         }
+        // floppy controller (programs that drive it directly, such as the
+        // Windows 95 floppy driver, wait for IRQ 6)
+        if let Some(t) = self.fdc.irq_at
+            && now >= t
+        {
+            self.fdc.irq_at = None;
+            if self.fdc.dor & 0x08 != 0 {
+                self.pic.raise(6);
+                self.int_dirty = true;
+            }
+        }
         // IDE
         for (i, c) in self.ide.iter_mut().enumerate() {
             c.tick(now);

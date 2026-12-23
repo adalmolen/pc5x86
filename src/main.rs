@@ -378,6 +378,13 @@ fn main() {
         if let Ok(p) = std::env::var("PC5X86_DUMP_VRAM") {
             let _ = std::fs::write(p, &m.bus.dev.vga.vram);
         }
+        if std::env::var("PC5X86_DUMP_REGS").is_ok() {
+            let v = &m.bus.dev.vga;
+            eprintln!("misc {:02X} seq {:02X?} gc {:02X?} attr {:02X?} crtc {:02X?} ext {:02X?} sx {:02X?}", v.misc, &v.seq[..5], &v.gc[..9], &v.attr[..21], &v.crtc[..0x19], &v.crtc[0x30..0x70], &v.seq[8..0x20]);
+        }
+        if let Ok(p) = std::env::var("PC5X86_DUMP_RAM") {
+            let _ = std::fs::write(p, &m.bus.ram);
+        }
         if args.dump_text {
             print!("{}", m.screen_text());
         }

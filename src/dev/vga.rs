@@ -15,6 +15,20 @@ use super::s3accel::Engine;
 pub const VRAM_SIZE: usize = 4 * 1024 * 1024;
 const VRAM_MASK: usize = VRAM_SIZE - 1;
 
+pub struct VgaState {
+    vram: Vec<u8>,
+    misc: u8,
+    seq: [u8; 256],
+    gc: [u8; 256],
+    crtc: [u8; 256],
+    attr: [u8; 32],
+    attr_idx: u8,
+    attr_ff: bool,
+    dac_mask: u8,
+    pal: [[u8; 3]; 256],
+    soft_cursor: Option<(i32, i32)>,
+}
+
 pub struct Vga {
     pub vram: Vec<u8>,
     latch: [u8; 4],
@@ -1072,6 +1086,42 @@ impl Vga {
     }
 
     // ------------------------------------------------------------ BIOS helpers
+    /// Copy of the adapter state a BIOS mode set touches (registers,
+    /// palette, memory), so that a mode set made on behalf of a
+    /// virtualised DOS box can be undone on the real hardware.
+    pub fn save_state(&self) -> VgaState {
+        VgaState {
+            vram: self.vram.clone(),
+            misc: self.misc,
+            seq: self.seq,
+            gc: self.gc,
+            crtc: self.crtc,
+            attr: self.attr,
+            attr_idx: self.attr_idx,
+            attr_ff: self.attr_ff,
+            dac_mask: self.dac_mask,
+            pal: self.pal,
+            soft_cursor: self.soft_cursor,
+        }
+    }
+    pub fn restore_state(&mut self, s: VgaState) {
+        self.vram = s.vram;
+        self.misc = s.misc;
+        self.seq = s.seq;
+        self.gc = s.gc;
+        self.crtc = s.crtc;
+        self.attr = s.attr;
+        self.attr_idx = s.attr_idx;
+        self.attr_ff = s.attr_ff;
+        self.dac_mask = s.dac_mask;
+        for (i, c) in s.pal.iter().enumerate() {
+            self.set_pal(i, c[0], c[1], c[2]);
+        }
+        self.soft_cursor = s.soft_cursor;
+        self.mode_serial += 1;
+        self.recalc_timing();
+    }
+
     pub fn set_pal(&mut self, i: usize, r: u8, g: u8, b: u8) {
         self.pal[i] = [r & 0x3F, g & 0x3F, b & 0x3F];
         self.update_pal(i);

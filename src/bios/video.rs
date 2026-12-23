@@ -293,32 +293,53 @@ fn svga_timing(w: u16, h: u16) -> (u8, [u8; 25], [u8; 2]) {
 ///    mov dx,bx / test dh,80h / jz o / and dh,7Fh / in al,dx / jmp l
 /// o: out dx,al / jmp l
 /// e: pop bx / pop dx / pop ax / iret
-const REPLAY_CODE: [u8; 36] = [
-    0x50, 0x52, 0x53, // push ax, dx, bx
-    0xBA, 0xE6, 0x00, // l: mov dx,0E6h
-    0xED, // in ax,dx
-    0x85, 0xC0, // test ax,ax
-    0x74, 0x13, // jz e
-    0x8B, 0xD8, // mov bx,ax
-    0xEC, // in al,dx
-    0x8B, 0xD3, // mov dx,bx
-    0xF6, 0xC6, 0x80, // test dh,80h
-    0x74, 0x06, // jz o
-    0x80, 0xE6, 0x7F, // and dh,7Fh
-    0xEC, // in al,dx
-    0xEB, 0xE8, // jmp l
-    0xEE, // o: out dx,al
-    0xEB, 0xE5, // jmp l
-    0x5B, 0x5A, 0x58, // e: pop bx, dx, ax
-    0xCF, // iret
-    0x90, 0x90,
+// push ax,dx,bx,cx,di,es / cld
+// l: mov dx,0E6h / in ax,dx / test ax,ax / jz e
+//    mov bx,ax / in al,dx / cmp bh,40h / jne p
+//    cmp bl,1 / jne m2 / stosb / jmp l            ; 4001: store AL
+// m2: in ax,dx / cmp bl,2 / jne m3
+//    mov bx,ax / in ax,dx / mov cx,ax / mov ax,bx
+//    rep stosw / jmp l                            ; 4002: fill words
+// m3: mov es,ax / xor di,di / jmp l               ; 4003: ES:DI = seg:0
+// p: mov dx,bx / test dh,80h / jz o / and dh,7Fh / in al,dx / jmp l
+// o: out dx,al / jmp l
+// e: pop es,di,cx,bx,dx,ax / iret
+const REPLAY_CODE: [u8; 77] = [
+    0x50, 0x52, 0x53, 0x51, 0x57, 0x06, 0xFC, 0xBA, 0xE6, 0x00, 0xED, 0x85, 0xC0, 0x74, 0x37, 0x8B, 0xD8, 0xEC, 0x80, 0xFF, 0x40, 0x75, 0x1F, 0x80, 0xFB, 0x01, 0x75, 0x03, 0xAA, 0xEB, 0xE8, 0xED, 0x80, 0xFB, 0x02, 0x75, 0x0B, 0x8B, 0xD8, 0xED, 0x8B, 0xC8, 0x8B, 0xC3, 0xF3, 0xAB, 0xEB, 0xD7, 0x8E, 0xC0, 0x33, 0xFF, 0xEB, 0xD1, 0x8B, 0xD3, 0xF6, 0xC6, 0x80, 0x74, 0x06, 0x80, 0xE6, 0x7F, 0xEC, 0xEB, 0xC4, 0xEE, 0xEB, 0xC1, 0x07, 0x5F, 0x59, 0x5B, 0x5A, 0x58, 0xCF,
 ];
+/// pseudo ports in the replay list (see [`REPLAY_CODE`])
+const REPLAY_STORE: u16 = 0x4001;
+const REPLAY_FILL: u16 = 0x4002;
+const REPLAY_SEG: u16 = 0x4003;
+
+/// What a mode set made from a DOS box (virtual-8086 mode) adds to the
+/// replayed register writes: everything the BIOS would otherwise have
+/// written to the adapter directly.
+struct ReplayExtra {
+    font: Option<(&'static [u8], usize)>,
+    /// segment, words, value
+    clear: Option<(u16, u16, u16)>,
+}
 
 /// Queue the complete standard VGA register state for [`REPLAY_CODE`].
-fn queue_replay(bus: &mut Bus) {
+fn queue_replay(bus: &mut Bus, extra: Option<ReplayExtra>) {
     let v = &bus.dev.vga;
     let mut q: Vec<(u16, u8)> = Vec::with_capacity(900);
+    let mut args: Vec<(usize, u16)> = Vec::new();
     let crt: u16 = if v.misc & 1 != 0 { 0x3D4 } else { 0x3B4 };
+    if extra.is_some() {
+        // S3 extensions back to VGA compatibility (see `program`)
+        q.extend([(crt, 0x38), (crt + 1, 0x48), (crt, 0x39), (crt + 1, 0xA5)]);
+        for r in [0x31u8, 0x35, 0x3A, 0x43, 0x45, 0x50, 0x51, 0x53, 0x58, 0x5D, 0x5E, 0x67, 0x69, 0x6A] {
+            q.extend([(crt, r), (crt + 1, v.crtc[r as usize])]);
+        }
+        q.extend([(crt, 0x38), (crt + 1, v.crtc[0x38]), (crt, 0x39), (crt + 1, v.crtc[0x39])]);
+        q.extend([(0x3C4, 0x08), (0x3C5, 0x06)]);
+        for r in [0x0Du8, 0x12, 0x13] {
+            q.extend([(0x3C4, r), (0x3C5, v.seq[r as usize])]);
+        }
+        q.extend([(0x3C4, 0x08), (0x3C5, v.seq[8])]);
+    }
     q.push((0x3C2, v.misc));
     for i in 0..5u8 {
         q.push((0x3C4, i));
@@ -347,11 +368,41 @@ fn queue_replay(bus: &mut Bus) {
             q.push((0x3C9, c));
         }
     }
+    let (font, clear) = match extra {
+        Some(e) => (e.font, e.clear),
+        None => (None, None),
+    };
+    if let Some((sg, n, val)) = clear {
+        q.push((REPLAY_SEG, 0));
+        args.push((q.len() - 1, sg));
+        q.push((REPLAY_FILL, 0));
+        args.push((q.len() - 1, val));
+        args.push((q.len() - 1, n));
+    }
+    if let Some((f, h)) = font {
+        q.push((REPLAY_SEG, 0));
+        args.push((q.len() - 1, 0xA000));
+        // load the text font into plane 2 with ordinary port and memory
+        // writes, so a host that virtualises the adapter keeps it too
+        let (s2, s4, g5, g6) = (v.seq[2], v.seq[4], v.gc[5], v.gc[6]);
+        q.extend([(0x3C4, 2), (0x3C5, 4), (0x3C4, 4), (0x3C5, 7), (0x3CE, 5), (0x3CF, 0), (0x3CE, 6), (0x3CF, 4)]);
+        for ch in 0..256 {
+            for r in 0..32 {
+                q.push((REPLAY_STORE, if r < h { f[ch * h + r] } else { 0 }));
+            }
+        }
+        q.extend([(0x3C4, 2), (0x3C5, s2), (0x3C4, 4), (0x3C5, s4), (0x3CE, 5), (0x3CF, g5), (0x3CE, 6), (0x3CF, g6)]);
+    }
     let r = &mut bus.dev.vga_replay;
     r.clear();
-    for (port, val) in q {
+    let mut ai = 0;
+    for (k, (port, val)) in q.into_iter().enumerate() {
         r.extend(port.to_le_bytes());
         r.push_back(val);
+        while ai < args.len() && args[ai].0 == k {
+            r.extend(args[ai].1.to_le_bytes());
+            ai += 1;
+        }
     }
     r.extend([0, 0]);
 }
@@ -602,6 +653,31 @@ fn text_mem_index(o: u32) -> usize {
     (o as usize) << 2
 }
 
+/// Text-mode cell access. In virtual-8086 mode the call comes from a DOS
+/// box under a protected-mode host (Windows 386 enhanced / Windows 95):
+/// its video memory is virtualised by the host, so the write must go
+/// through the page tables like a real BIOS store to B800:xxxx would.
+fn text_rd(c: &Cpu, bus: &mut Bus, o: u32) -> u8 {
+    if c.v86() {
+        let a = text_seg(c, bus) + o;
+        let p = c.peek_translate(bus, a).unwrap_or(a);
+        return bus.read_phys8(p);
+    }
+    bus.dev.vga.vram[text_mem_index(o & !1) + (o & 1) as usize]
+}
+fn text_wr(c: &Cpu, bus: &mut Bus, o: u32, v: u8) {
+    if c.v86() {
+        let a = text_seg(c, bus) + o;
+        let p = c.peek_translate_write(bus, a).unwrap_or(a);
+        bus.write_phys8(p, v);
+        return;
+    }
+    bus.dev.vga.vram[text_mem_index(o & !1) + (o & 1) as usize] = v;
+}
+fn text_seg(c: &Cpu, bus: &mut Bus) -> u32 {
+    if bda16(c, bus, 0x63) == 0x3B4 { 0xB_0000 } else { 0xB_8000 }
+}
+
 // ------------------------------------------------------------ mode set
 
 pub fn set_mode(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, al: u8) {
@@ -697,7 +773,7 @@ pub fn set_mode(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, al: u8) {
         }
     }
     if b.trace10 {
-        eprintln!("int10: mode {mode:02X} set");
+        eprintln!("int10: mode {mode:02X} set v86={} b8000={:X?} t={:.3}", c.v86(), c.peek_translate(bus, 0xB_8000), bus.dev.now as f64 / 1e9);
 
     }
 }
@@ -1006,11 +1082,9 @@ fn write_char(b: &mut Bios, c: &Cpu, bus: &mut Bus, page: u8, row: u32, col: u32
     let cur = cur_mode(b, c, bus);
     if cur.kind == Kind::Text {
         let o = text_addr(c, bus, page, row, col);
-        let i = text_mem_index(o);
-        let v = &mut bus.dev.vga;
-        v.vram[i] = ch;
+        text_wr(c, bus, o, ch);
         if let Some(a) = attr {
-            v.vram[i + 1] = a;
+            text_wr(c, bus, o + 1, a);
         }
         return;
     }
@@ -1039,9 +1113,8 @@ fn write_char(b: &mut Bios, c: &Cpu, bus: &mut Bus, page: u8, row: u32, col: u32
 fn read_char(b: &Bios, c: &Cpu, bus: &mut Bus, page: u8, row: u32, col: u32) -> u16 {
     let cur = cur_mode(b, c, bus);
     if cur.kind == Kind::Text {
-        let i = text_mem_index(text_addr(c, bus, page, row, col));
-        let v = &bus.dev.vga;
-        return (v.vram[i + 1] as u16) << 8 | v.vram[i] as u16;
+        let o = text_addr(c, bus, page, row, col);
+        return (text_rd(c, bus, o + 1) as u16) << 8 | text_rd(c, bus, o) as u16;
     }
     // graphics: match the cell against the font
     let h = bda8(c, bus, 0x85).max(1) as u32;
@@ -1078,7 +1151,7 @@ fn scroll(b: &mut Bios, c: &Cpu, bus: &mut Bus, up: bool, lines: u32, attr: u8, 
     let n = if lines == 0 || lines > height { height } else { lines };
     if cur.kind == Kind::Text {
         let page = bda8(c, bus, 0x62);
-        let addr = |c: &Cpu, bus: &mut Bus, r: u32, col: u32| text_mem_index(text_addr(c, bus, page, r, col));
+        let addr = |c: &Cpu, bus: &mut Bus, r: u32, col: u32| text_addr(c, bus, page, r, col);
         let rows_iter: Vec<u32> = if up { (r1..=r2).collect() } else { (r1..=r2).rev().collect() };
         for &r in rows_iter.iter() {
             let src = if up { r + n } else { r.wrapping_sub(n) };
@@ -1087,13 +1160,12 @@ fn scroll(b: &mut Bios, c: &Cpu, bus: &mut Bus, up: bool, lines: u32, attr: u8, 
                 let d = addr(c, bus, r, col);
                 if inside {
                     let s = addr(c, bus, src, col);
-                    let v = &mut bus.dev.vga;
-                    v.vram[d] = v.vram[s];
-                    v.vram[d + 1] = v.vram[s + 1];
+                    let (ch, at) = (text_rd(c, bus, s), text_rd(c, bus, s + 1));
+                    text_wr(c, bus, d, ch);
+                    text_wr(c, bus, d + 1, at);
                 } else {
-                    let v = &mut bus.dev.vga;
-                    v.vram[d] = 0x20;
-                    v.vram[d + 1] = attr;
+                    text_wr(c, bus, d, 0x20);
+                    text_wr(c, bus, d + 1, attr);
                 }
             }
         }
@@ -1165,8 +1237,8 @@ pub fn teletype(b: &mut Bios, c: &Cpu, bus: &mut Bus, ch: u8, attr: Option<u8>, 
     if row >= rows {
         // scroll with the attribute of the character at the cursor
         let fill = if is_text(b, c, bus) {
-            let i = text_mem_index(text_addr(c, bus, page, rows - 1, col.min(cols - 1)));
-            bus.dev.vga.vram[i + 1]
+            let o = text_addr(c, bus, page, rows - 1, col.min(cols - 1));
+            text_rd(c, bus, o + 1)
         } else {
             0
         };
@@ -1228,7 +1300,15 @@ pub fn int10(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64) {
     }
     match f {
         0x00 => {
-            if al(c) & 0x7F == 0x6A {
+            // A mode set from a DOS box (virtual-8086 mode, entered through
+            // the ROM stub): the host (Windows, EMM386) decides what reaches
+            // the adapter, so the real hardware is only changed by the ports
+            // and memory writes of the replay routine. Program the
+            // registers to build the replay list, then put the adapter back.
+            let via_rom = c.seg[CS].sel == VROM_SEG && c.eip == OFF_INT10 as u32 + 6;
+            let m = al(c) & 0x7F;
+            let saved = (via_rom && m <= 0x13 && c.v86()).then(|| bus.dev.vga.save_state());
+            if m == 0x6A {
                 // 800x600 in 16 colours, the "Super VGA" mode number many
                 // drivers (Windows 3.1 SUPERVGA.DRV) set through AH=00
                 set_vesa_mode(b, c, bus, 0x6A | if al(c) & 0x80 != 0 { 0x8000 } else { 0 });
@@ -1238,9 +1318,23 @@ pub fn int10(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64) {
             // Let a driver that traps the VGA ports (Windows 386 enhanced
             // mode) see the new register values: return through the replay
             // routine instead of the IRET.
-            if c.seg[CS].sel == VROM_SEG && c.eip == OFF_INT10 as u32 + 6 {
-                queue_replay(bus);
+            if via_rom {
+                let extra = saved.is_some().then(|| {
+                    let text = m <= 3 || m == 7;
+                    let font = text.then(|| if bda8(c, bus, 0x85) == 14 { (&FONT14[..], 14) } else { (&FONT16[..], 16) });
+                    let clear = (al(c) & 0x80 == 0).then(|| match m {
+                        7 => (0xB000, 0x4000, 0x0720),
+                        0..=3 => (0xB800, 0x4000, 0x0720),
+                        4..=6 => (0xB800, 0x4000, 0),
+                        _ => (0xA000, 0x8000, 0),
+                    });
+                    ReplayExtra { font, clear }
+                });
+                queue_replay(bus, extra);
                 c.eip = OFF_REPLAY as u32;
+            }
+            if let Some(st) = saved {
+                bus.dev.vga.restore_state(st);
             }
             let m = al(c) & 0x7F;
             set_lo(c, EAX, if m <= 7 && m != 6 { 0x30 } else if m == 6 { 0x3F } else { 0x20 });
@@ -1771,7 +1865,7 @@ fn vbe(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
             } else if set_vesa_mode(b, c, bus, req) {
                 vbe_ok(c);
                 if c.seg[CS].sel == VROM_SEG && c.eip == OFF_INT10 as u32 + 6 {
-                    queue_replay(bus);
+                    queue_replay(bus, None);
                     c.eip = OFF_REPLAY as u32;
                 }
             } else {
