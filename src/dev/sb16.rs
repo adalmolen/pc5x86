@@ -643,7 +643,9 @@ impl Sb16 {
         let (fml, fmr) = (Self::vol5(m[0x34]), Self::vol5(m[0x35]));
         let (cl, cr) = (Self::vol5(m[0x36]), Self::vol5(m[0x37]));
         let sw = m[0x3C];
-        let (dl, dr) = if self.speaker || self.mode == Mode::Pcm16 || self.dma16 { (self.out_l as f32, self.out_r as f32) } else { (0.0, 0.0) };
+        // On a DSP 4.x (SB16) the speaker commands D1h/D3h no longer gate
+        // the output; the Windows 95 driver never sends D1h.
+        let (dl, dr) = (self.out_l as f32, self.out_r as f32);
         let cdl = if sw & 0x04 != 0 { cd.0 as f32 * cl } else { 0.0 };
         let cdr = if sw & 0x02 != 0 { cd.1 as f32 * cr } else { 0.0 };
         let l = (dl * vl + fl as f32 * 2.0 * fml + cdl) * ml;

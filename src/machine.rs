@@ -427,7 +427,25 @@ fn is_s3_engine(p: u16) -> bool {
     p >= 0x4000 && (p & 0x03FE == 0x02E8 || p & 0x03FE == 0x02EA) && p & !1 != 0x42EA
 }
 
+/// PC5X86_TRACE_IO=seconds: print port I/O from that emulated time on.
+fn trace_io_from() -> Option<u64> {
+    static T: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var("PC5X86_TRACE_IO").ok().and_then(|s| s.parse::<f64>().ok()).map(|s| (s * 1e9) as u64))
+}
+
+fn trace_io_port(port: u16) -> bool {
+    !matches!(port, 0x3DA | 0x3BA | 0x1F0 | 0x170 | 0x80 | 0xE7)
+}
+
 pub fn io_read(b: &mut Bus, port: u16, sz: u8) -> u32 {
+    let v = io_read_inner(b, port, sz);
+    if trace_io_from().is_some_and(|t| b.dev.now >= t) && trace_io_port(port) {
+        eprintln!("io {:.3} in  {port:04X} -> {v:0w$X}", b.dev.now as f64 / 1e9, w = sz as usize * 2);
+    }
+    v
+}
+
+fn io_read_inner(b: &mut Bus, port: u16, sz: u8) -> u32 {
     let now = cycles_to_ns(b.cycles);
     b.dev.now = now;
     if is_ide_data(port) && sz > 1 {
@@ -464,6 +482,9 @@ pub fn io_read(b: &mut Bus, port: u16, sz: u8) -> u32 {
 pub fn io_write(b: &mut Bus, port: u16, sz: u8, v: u32) {
     let now = cycles_to_ns(b.cycles);
     b.dev.now = now;
+    if trace_io_from().is_some_and(|t| now >= t) && trace_io_port(port) {
+        eprintln!("io {:.3} out {port:04X} <- {v:0w$X}", now as f64 / 1e9, w = sz as usize * 2);
+    }
     if is_ide_data(port) && sz > 1 {
         let ch = &mut b.dev.ide[(port == 0x170) as usize];
         ch.now = now;

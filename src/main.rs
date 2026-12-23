@@ -269,8 +269,21 @@ fn main() {
         let mut typed: Vec<(u64, Vec<u8>)> = Vec::new();
         for (at, txt) in &args.type_text {
             let mut when = (*at * 1e9) as u64;
-            for ch in txt.chars() {
-                typed.push((when, keymap::type_char(ch)));
+            let mut rest = txt.as_str();
+            while let Some(ch) = rest.chars().next() {
+                // {name} types a special key, e.g. {esc}, {ctrl+esc}, {alt+c}
+                let codes = match rest.find('}').filter(|_| ch == '{') {
+                    Some(end) => {
+                        let k = special_key(&rest[1..end]);
+                        rest = &rest[end + 1..];
+                        k
+                    }
+                    None => {
+                        rest = &rest[ch.len_utf8()..];
+                        keymap::type_char(ch)
+                    }
+                };
+                typed.push((when, codes));
                 when += 60_000_000;
             }
         }
@@ -407,5 +420,50 @@ fn pick_pc(setup: bool) -> Option<std::path::PathBuf> {
         },
         Some(dir) if !setup => Some(dir),
         _ => pc5x86::wizard::run(None).and_then(|o| o.start.then_some(o.dir)),
+    }
+}
+
+/// Scan codes for a named key in `--type` text, with optional
+/// ctrl+/alt+/shift+ prefixes.
+fn special_key(name: &str) -> Vec<u8> {
+    let lower = name.to_ascii_lowercase();
+    for (pre, make) in [("ctrl+", 0x1Du8), ("alt+", 0x38), ("shift+", 0x2A)] {
+        if let Some(rest) = lower.strip_prefix(pre) {
+            let mut v = vec![make];
+            v.extend(special_key(rest));
+            v.push(make | 0x80);
+            return v;
+        }
+    }
+    let plain = |sc: u8| vec![sc, sc | 0x80];
+    let ext = |sc: u8| vec![0xE0, sc, 0xE0, sc | 0x80];
+    match lower.as_str() {
+        "esc" => plain(0x01),
+        "tab" => plain(0x0F),
+        "enter" => plain(0x1C),
+        "space" => plain(0x39),
+        "bksp" => plain(0x0E),
+        "up" => ext(0x48),
+        "down" => ext(0x50),
+        "left" => ext(0x4B),
+        "right" => ext(0x4D),
+        "home" => ext(0x47),
+        "end" => ext(0x4F),
+        "pgup" => ext(0x49),
+        "pgdn" => ext(0x51),
+        "del" => ext(0x53),
+        f if f.starts_with('f') && f.len() > 1 => match f[1..].parse::<u8>() {
+            Ok(n @ 1..=10) => plain(0x3A + n),
+            Ok(11) => plain(0x57),
+            Ok(12) => plain(0x58),
+            _ => Vec::new(),
+        },
+        s => {
+            let mut v = Vec::new();
+            for c in s.chars() {
+                v.extend(keymap::type_char(c));
+            }
+            v
+        }
     }
 }

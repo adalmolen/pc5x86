@@ -237,6 +237,9 @@ impl Vga {
         let Some(off) = self.window(a) else { return 0xFF };
         if self.enhanced() {
             let i = (off as usize + (self.bank() << 16)) & VRAM_MASK;
+            if self.trace_s3 {
+                eprintln!("vmem r {i:06X} {:02X}", self.vram[i]);
+            }
             return self.vram[i];
         }
         let off = off as usize + (self.bank() << 16);
@@ -274,12 +277,18 @@ impl Vga {
     }
 
     pub fn mem_write(&mut self, a: u32, v: u8) {
+        if self.trace && (0xB_8000..0xB_8400).contains(&a) {
+            eprintln!("vga: w {a:05X} {v:02X} gc6 {:02X} seq4 {:02X} cr31 {:02X} cr53 {:02X} map {:02X}", self.gc[6], self.seq[4], self.crtc[0x31], self.crtc[0x53], self.seq[2]);
+        }
         if self.mmio() && (0xA_0000..0xB_0000).contains(&a) {
             return self.mmio_write(a, v);
         }
         let Some(off) = self.window(a) else { return };
         if self.enhanced() {
             let i = (off as usize + (self.bank() << 16)) & VRAM_MASK;
+            if self.trace_s3 {
+                eprintln!("vmem w {i:06X} {v:02X}");
+            }
             self.vram[i] = v;
             return;
         }
@@ -363,6 +372,9 @@ impl Vga {
                 self.engine.write_mmio(port, w, &mut self.vram, &self.crtc);
             }
             return;
+        }
+        if self.trace_s3 {
+            eprintln!("pixw {off:04X} {v:02X}");
         }
         self.engine.pix_write_bytes(&[v], &mut self.vram, &self.crtc);
     }

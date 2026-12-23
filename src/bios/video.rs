@@ -1213,7 +1213,7 @@ pub fn hide_cursor(bus: &mut Bus) {
 pub fn int10(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64) {
     let f = ah(c);
     b.vid.calls += 1;
-    if b.trace10 && f != 0x0E {
+    if b.trace10 && (f != 0x0E || std::env::var_os("PC5X86_TRACE_INT10_ALL").is_some()) {
         eprintln!("int10: AX={:04X} BX={:04X} CX={:04X} DX={:04X} ES={:04X} BP={:04X}", ax(c), bx(c), cx(c), dx(c), c.seg[ES].sel, c.r[EBP] as u16);
         // debugging aid: PC5X86_TRACE_AFTER=AX:BX:steps traces the CPU after that call
         if let Ok(spec) = std::env::var("PC5X86_TRACE_AFTER") {

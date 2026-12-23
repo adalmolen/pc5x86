@@ -29,6 +29,10 @@ pub struct Mouse {
     pub dy: i32,
     pub buttons: u8,
     sent_buttons: u8,
+    /// Button states not yet reported, in order, so that a click shorter
+    /// than one report interval still reaches the software as a press and
+    /// a release (otherwise double clicks get lost).
+    btn_queue: VecDeque<u8>,
     next_report: u64,
 }
 
@@ -46,6 +50,7 @@ impl Mouse {
             dy: 0,
             buttons: 0,
             sent_buttons: 0,
+            btn_queue: VecDeque::new(),
             next_report: 0,
         }
     }
@@ -57,9 +62,13 @@ impl Mouse {
         self.remote = false;
         self.dx = 0;
         self.dy = 0;
+        self.btn_queue.clear();
     }
     /// Build one movement packet from the accumulated motion.
     fn packet(&mut self) -> [u8; 3] {
+        if let Some(b) = self.btn_queue.pop_front() {
+            self.buttons = b;
+        }
         let dx = self.dx.clamp(-255, 255);
         let dy = self.dy.clamp(-255, 255);
         self.dx -= dx;
@@ -219,7 +228,7 @@ impl Kbc {
         }
         // mouse stream reports
         let m = &mut self.mouse;
-        if m.enabled && !m.remote && !m.wrap && now >= m.next_report && (m.dx != 0 || m.dy != 0 || m.buttons != m.sent_buttons) && self.aux_queue.len() < 30 {
+        if m.enabled && !m.remote && !m.wrap && now >= m.next_report && (m.dx != 0 || m.dy != 0 || m.buttons != m.sent_buttons || !m.btn_queue.is_empty()) && self.aux_queue.len() < 30 {
             m.next_report = now + 1_000_000_000 / m.rate.max(10) as u64;
             let p = m.packet();
             if trace_kbc() {
@@ -320,7 +329,10 @@ impl Kbc {
         let m = &mut self.mouse;
         m.dx = (m.dx + dx).clamp(-2000, 2000);
         m.dy = (m.dy + dy).clamp(-2000, 2000);
-        m.buttons = buttons;
+        let last = m.btn_queue.back().copied().unwrap_or(m.buttons);
+        if buttons != last && m.btn_queue.len() < 16 {
+            m.btn_queue.push_back(buttons);
+        }
     }
 
     fn ctrl_reply(&mut self, v: u8, src: Src) {

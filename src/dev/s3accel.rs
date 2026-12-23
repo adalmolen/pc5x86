@@ -56,7 +56,6 @@ pub struct Engine {
     // line state for CPU-data lines
     line_left: i32,
     line_err: i32,
-    hi_color_next: [bool; 2],
 }
 
 impl Default for Engine {
@@ -125,7 +124,6 @@ impl Engine {
             read_fifo: std::collections::VecDeque::new(),
             line_left: 0,
             line_err: 0,
-            hi_color_next: [false; 2],
         };
         e.multi[3] = 0x3FF;
         e.multi[4] = 0x3FF;
@@ -194,7 +192,7 @@ impl Engine {
             0x8110 => (0x92E8, v),
             0x8118 => (0x9AE8, v),
             0x811C => (0x9EE8, v),
-            0x8120 | 0xA2E8 => {
+            0x8120 => {
                 self.bkgd = (self.bkgd & 0xFFFF_0000) | v as u32;
                 return;
             }
@@ -202,7 +200,7 @@ impl Engine {
                 self.bkgd = (self.bkgd & 0xFFFF) | (v as u32) << 16;
                 return;
             }
-            0x8124 | 0xA6E8 => {
+            0x8124 => {
                 self.frgd = (self.frgd & 0xFFFF_0000) | v as u32;
                 return;
             }
@@ -276,11 +274,13 @@ impl Engine {
                 self.stroke((v >> 8) as u8, vram, crtc);
                 self.stroke(v as u8, vram, crtc);
             }
-            0xA2E8 => self.bkgd = self.color32(self.bkgd, v, 0),
-            0xA6E8 => self.frgd = self.color32(self.frgd, v, 1),
-            0xAAE8 => self.wrt_mask = if Self::bpp(crtc) == 4 { (self.wrt_mask << 16) | v as u32 } else { v as u32 | 0xFFFF_0000 },
-            0xAEE8 => self.rd_mask = v as u32,
-            0xB2E8 => self.color_cmp = v as u32,
+            0xA2E8 => self.bkgd = self.color32(self.bkgd, v, crtc),
+            0xA6E8 => self.frgd = self.color32(self.frgd, v, crtc),
+            0xAAE8 => {
+                self.wrt_mask = if Self::bpp(crtc) == 4 { self.color32(self.wrt_mask, v, crtc) } else { v as u32 | 0xFFFF_0000 }
+            }
+            0xAEE8 => self.rd_mask = self.color32(self.rd_mask, v, crtc),
+            0xB2E8 => self.color_cmp = self.color32(self.color_cmp, v, crtc),
             0xB6E8 => self.bkgd_mix = v,
             0xBAE8 => self.frgd_mix = v,
             0xBEE8 => {
@@ -291,14 +291,20 @@ impl Engine {
         }
     }
 
-    fn color32(&mut self, old: u32, v: u16, which: usize) -> u32 {
-        // in 32-bit modes the colour is written as two words (low first)
-        if self.multi[0xE] & 0x10 != 0 {
-            self.hi_color_next[which] = !self.hi_color_next[which];
-            if self.hi_color_next[which] { (old & 0xFFFF_0000) | v as u32 } else { (old & 0xFFFF) | (v as u32) << 16 }
-        } else {
-            v as u32
+    fn color32(&mut self, old: u32, v: u16, crtc: &[u8; 256]) -> u32 {
+        // In 32-bit modes the 16-bit colour registers take two writes.
+        // MULTIFUNC index E bit 4 selects the half that the next write
+        // goes to and flips after each write, unless bit 9 is set (which
+        // also pins writes to the low half).
+        if Self::bpp(crtc) != 4 {
+            return v as u32;
         }
+        let e = self.multi[0xE];
+        let high = e & 0x10 != 0 && e & 0x200 == 0;
+        if e & 0x200 == 0 {
+            self.multi[0xE] ^= 0x10;
+        }
+        if high { (old & 0xFFFF) | (v as u32) << 16 } else { (old & 0xFFFF_0000) | v as u32 }
     }
 
     // ------------------------------------------------------------ pixels
@@ -339,10 +345,15 @@ impl Engine {
             return;
         }
         let mix = if fg { self.frgd_mix } else { self.bkgd_mix };
+        // In 32-bit modes only the low 24 bits of the colour registers
+        // are colour; the Windows 95 driver leaves flag bits in the top
+        // byte that must not reach the frame buffer (its DIB engine
+        // compares whole pixels when it builds icon masks).
+        let reg_mask = if bpp == 4 { 0x00FF_FFFF } else { u32::MAX };
         let s = match (mix >> 5) & 3 {
-            0 => self.bkgd,
+            0 => self.bkgd & reg_mask,
             1 if self.cpu_colour => cpu,
-            1 => self.frgd,
+            1 => self.frgd & reg_mask,
             2 => cpu,
             _ => src,
         };

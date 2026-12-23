@@ -355,13 +355,16 @@ pc5x86 --help                   all options
 ```
 
 For testing there is a headless mode: `--headless --seconds N` runs without
-a window, `--type "SECONDS:TEXT"` types text (`^` is Enter), `--mouse
+a window, `--type "SECONDS:TEXT"` types text (`^` is Enter, `{esc}`,
+`{ctrl+esc}`, `{alt+c}`, `{f8}`, `{down}` and the like are special keys), `--mouse
 "SECONDS:DX,DY,BUTTONS"` moves the mouse, `--screenshot file.ppm`,
 `--dump-text` and `--wav file.wav` save the result, `--fast` skips the
 authentic disk delays and `--trace` prints diagnostics. The environment
 variables `PC5X86_TRACE_INT10`, `_INT13`, `_INT33`, `_ROM`, `_NET`, `_FDC`,
 `_IRQ`, `_FPU`, `_SB` and `_S3CMD` print more; `PC5X86_SHOTS=prefix:from:every`
-saves a screenshot every few seconds of emulated time.
+saves a screenshot every few seconds of emulated time, `PC5X86_TRACE_IO=SECONDS`
+prints all port I/O from that moment and `PC5X86_CLOCK=UNIX_SECONDS` fixes the
+real-time clock so that runs repeat exactly.
 
 ## Building it yourself (not needed)
 
