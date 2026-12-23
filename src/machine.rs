@@ -423,7 +423,8 @@ fn is_ne_data(p: u16) -> bool {
 }
 
 fn is_s3_engine(p: u16) -> bool {
-    p >= 0x4000 && (p & 0x03FF == 0x02E8 || p & 0x03FF == 0x02EA) && p != 0x42EA
+    // byte accesses to the high half (9AE9 and the like) included
+    p >= 0x4000 && (p & 0x03FE == 0x02E8 || p & 0x03FE == 0x02EA) && p & !1 != 0x42EA
 }
 
 pub fn io_read(b: &mut Bus, port: u16, sz: u8) -> u32 {

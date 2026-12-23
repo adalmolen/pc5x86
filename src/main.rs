@@ -313,7 +313,7 @@ fn main() {
                         let v = &m.bus.dev.vga;
                         let nz = (0..0x8000usize).filter(|i| v.vram[i << 2] != 0).count();
                         let nzb = (0x8000..0x10000usize).filter(|i| v.vram[i << 2] != 0).count();
-                        eprintln!("shot {:.1} misc {:02X} seq {:02X?} gc {:02X?} crtc {:02X?} ext31 {:02X} 35 {:02X} 51 {:02X} 6A {:02X} 3A {:02X} 53 {:02X} nz0 {nz} nz1 {nzb} text {:?}", t as f64 / 1e9, v.misc, &v.seq[..5], &v.gc[..9], &v.crtc[..25], v.crtc[0x31], v.crtc[0x35], v.crtc[0x51], v.crtc[0x6A], v.crtc[0x3A], v.crtc[0x53], txt.split_whitespace().take(12).collect::<Vec<_>>());
+                        eprintln!("shot {:.1} misc {:02X} seq {:02X?} gc {:02X?} crtc {:02X?} attr10 {:02X} 50 {:02X} 67 {:02X} 58 {:02X} 13 {:02X} 43 {:02X} ext31 {:02X} 35 {:02X} 51 {:02X} 6A {:02X} 3A {:02X} 53 {:02X} nz0 {nz} nz1 {nzb} text {:?}", t as f64 / 1e9, v.misc, &v.seq[..5], &v.gc[..9], &v.crtc[..25], v.attr[0x10], v.crtc[0x50], v.crtc[0x67], v.crtc[0x58], v.crtc[0x13], v.crtc[0x43], v.crtc[0x31], v.crtc[0x35], v.crtc[0x51], v.crtc[0x6A], v.crtc[0x3A], v.crtc[0x53], txt.split_whitespace().take(12).collect::<Vec<_>>());
                     }
                 }
             }
@@ -355,10 +355,15 @@ fn main() {
             let r = &m.bus.ram;
             let v = |n: usize| format!("{:04X}:{:04X}", u16::from_le_bytes([r[n * 4 + 2], r[n * 4 + 3]]), u16::from_le_bytes([r[n * 4], r[n * 4 + 1]]));
             eprintln!("INT 08 {}  INT 1C {}  INT 72 {}  ticks {:02X?}  PIT0 mode {} reload {} counting {}", v(8), v(0x1C), v(0x72), &r[0x46C..0x470], m.bus.dev.pit.ch[0].mode, m.bus.dev.pit.ch[0].reload, m.bus.dev.pit.ch[0].counting);
-            let base = m.cpu.seg[cpu::CS].base.wrapping_add(m.cpu.eip) as usize;
-            if base + 32 < m.bus.ram.len() {
-                eprintln!("code {:02X?}", &m.bus.ram[base..base + 32]);
-            }
+            let lin = m.cpu.seg[cpu::CS].base.wrapping_add(m.cpu.eip).wrapping_sub(32);
+            let mut code = [0u8; 96];
+            pc5x86::bios::rd_block(&m.cpu, &mut m.bus, lin, &mut code);
+            eprintln!("code at {lin:08X}: {code:02X?}");
+            let g = &m.cpu.r;
+            eprintln!("EAX={:08X} ECX={:08X} EDX={:08X} EBX={:08X} ESP={:08X} EBP={:08X} ESI={:08X} EDI={:08X}", g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7]);
+        }
+        if let Ok(p) = std::env::var("PC5X86_DUMP_VRAM") {
+            let _ = std::fs::write(p, &m.bus.dev.vga.vram);
         }
         if args.dump_text {
             print!("{}", m.screen_text());

@@ -616,6 +616,9 @@ fn hard_disk(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, now: u64, n: u8, trace: b
                     let a = hdd(bus, unit).unwrap();
                     if a.disk.read(lba, &mut buf) {
                         wr_block(c, bus, ptr, &buf);
+                        if c.v86() && c.seg[CS].sel == super::ROM_SEG {
+                            show_read_to_ide(c, bus, unit, lba, n_ok, now);
+                        }
                     } else {
                         st = 0x04;
                     }
@@ -818,4 +821,20 @@ pub fn int19(b: &mut Bios, c: &mut Cpu, bus: &mut Bus, _now: u64) {
     if b.trace13 {
         eprintln!("int19: booting from drive {drive:02X}");
     }
+}
+
+/// Windows 95's IDE driver checks that INT 13h really uses the controller:
+/// it traps the IDE ports in V86 mode and compares the sector the BIOS
+/// programs with the one it asked for. Return through ROM code that writes
+/// the LBA and a READ command (which the drive then ignores).
+fn show_read_to_ide(c: &mut Cpu, bus: &mut Bus, unit: usize, lba: u32, count: u32, now: u64) {
+    let seg = bda16(c, bus, 0x0E) as u32;
+    if seg == 0 {
+        return;
+    }
+    let a = (seg << 4) + super::EBDA_INT13_SHOW;
+    let regs = [count as u8, lba as u8, (lba >> 8) as u8, (lba >> 16) as u8, 0xE0 | (unit as u8) << 4 | ((lba >> 24) as u8 & 0x0F), 0x20];
+    wr_block(c, bus, a, &regs);
+    bus.dev.ide[0].fake_cmd = Some(now + 1_000_000);
+    c.eip = super::OFF_INT13_SHOW as u32;
 }

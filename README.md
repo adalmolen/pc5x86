@@ -289,6 +289,13 @@ BootGUI=0
 Then `WIN` starts Windows 95 from the DOS prompt. Windows 95 can switch the
 PC off itself (APM).
 
+Upgrading an existing Windows 3.1 installation also works: start `SETUP`
+from the CD inside Windows 3.1. Windows 95 recognises the S3 Trio64 by itself
+and runs it at 640x480 with 256 colours; under Display Properties you can
+pick a higher resolution or more colours afterwards. The hard disk uses
+Windows 95's own 32-bit driver (no "MS-DOS compatibility mode"), and the
+Sound Blaster 16 works with the driver Windows 95 installs.
+
 ## The host folder D:
 
 * Everything in the `HOST` folder appears in DOS on D:, with short 8.3
@@ -352,8 +359,9 @@ a window, `--type "SECONDS:TEXT"` types text (`^` is Enter), `--mouse
 "SECONDS:DX,DY,BUTTONS"` moves the mouse, `--screenshot file.ppm`,
 `--dump-text` and `--wav file.wav` save the result, `--fast` skips the
 authentic disk delays and `--trace` prints diagnostics. The environment
-variables `PC5X86_TRACE_INT10`, `_INT13`, `_INT33`, `_ROM`, `_NET`, `_FDC`
-and `_IRQ` print more.
+variables `PC5X86_TRACE_INT10`, `_INT13`, `_INT33`, `_ROM`, `_NET`, `_FDC`,
+`_IRQ`, `_FPU`, `_SB` and `_S3CMD` print more; `PC5X86_SHOTS=prefix:from:every`
+saves a screenshot every few seconds of emulated time.
 
 ## Building it yourself (not needed)
 

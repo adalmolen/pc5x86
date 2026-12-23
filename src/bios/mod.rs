@@ -56,6 +56,14 @@ const OFF_FONT8_HI: u16 = 0x9000;
 const OFF_ELTORITO_SPEC: u16 = 0xD300;
 /// INT 15h C200h tail: unmask IRQ 12 with real port writes (see mouse.rs)
 pub const OFF_PS2_UNMASK: u16 = 0xD400;
+/// INT 13h: touches the IDE ports before the service trap, so that the
+/// Windows 95 IDE driver sees the BIOS use the controller ("ESDI trap")
+const OFF_INT13: u16 = 0xD500;
+/// INT 13h return path after a hard disk read in V86 mode: writes the
+/// sector address and a READ command (EBDA:3F0, 6 bytes) to 1F2-1F7 for
+/// the Windows 95 IDE driver's check, then RETF 2
+pub const OFF_INT13_SHOW: u16 = 0xD520;
+pub const EBDA_INT13_SHOW: u32 = 0x3F0;
 
 pub const SVC_POST: u8 = 0xF0;
 pub const SVC_APM: u8 = 0xF3;
@@ -285,6 +293,21 @@ impl Bios {
         for n in 0..=255u8 {
             put(f, stub_off(n), &gen_stub(n, true));
         }
+        // push ax; push dx; mov dx,1F6h; in al,dx; out dx,al; inc dx;
+        // in al,dx; pop dx; pop ax; then the usual stub
+        let mut i13 = vec![0x50, 0x52, 0xBA, 0xF6, 0x01, 0xEC, 0xEE, 0x42, 0xEC, 0x5A, 0x58];
+        i13.extend_from_slice(&gen_stub(0x13, true));
+        put(f, OFF_INT13, &i13);
+        let rel = OFF_INT13.wrapping_sub(stub_off(0x13) + 3);
+        put(f, stub_off(0x13), &[0xE9, rel as u8, (rel >> 8) as u8]);
+        put(
+            f,
+            OFF_INT13_SHOW,
+            &[
+                0x9C, 0x1E, 0x50, 0x52, 0x56, 0x51, 0xB8, 0x40, 0x00, 0x8E, 0xD8, 0x8E, 0x1E, 0x0E, 0x00, 0xBE, 0xF0, 0x03, 0xFC, 0xBA, 0xF2, 0x01, 0xB9,
+                0x06, 0x00, 0xAC, 0xEE, 0x42, 0xE2, 0xFB, 0x59, 0x5E, 0x5A, 0x58, 0x1F, 0x9D, 0xCA, 0x02, 0x00,
+            ],
+        );
         // reset vector and identification
         put(f, 0xFFF0, &[0xEA, 0x5B, 0xE0, 0x00, 0xF0]);
         put(f, 0xFFF5, b"12/15/95");

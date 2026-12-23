@@ -48,6 +48,10 @@ pub struct Engine {
     sx: i32,
     sy: i32,
     stage: Vec<u8>,
+    /// colour image transfer in progress: CPU pixels replace a fixed
+    /// foreground colour source (the Windows 95 driver uploads bitmaps
+    /// with FRGD_MIX 27h and relies on this)
+    cpu_colour: bool,
     read_fifo: std::collections::VecDeque<u8>,
     // line state for CPU-data lines
     line_left: i32,
@@ -117,6 +121,7 @@ impl Engine {
             sx: 0,
             sy: 0,
             stage: Vec::new(),
+            cpu_colour: false,
             read_fifo: std::collections::VecDeque::new(),
             line_left: 0,
             line_err: 0,
@@ -336,6 +341,7 @@ impl Engine {
         let mix = if fg { self.frgd_mix } else { self.bkgd_mix };
         let s = match (mix >> 5) & 3 {
             0 => self.bkgd,
+            1 if self.cpu_colour => cpu,
             1 => self.frgd,
             2 => cpu,
             _ => src,
@@ -384,6 +390,12 @@ impl Engine {
     // ------------------------------------------------------------ commands
     fn start(&mut self, vram: &mut [u8], crtc: &[u8; 256]) {
         let kind = self.cmd >> 13;
+        if trace_cmd() {
+            eprintln!(
+                "s3cmd {:04X} cur {},{} dest {},{} size {}x{} fg {:06X}/{:04X} bg {:06X}/{:04X} pixcntl {:04X} wm {:X} 50={:02X}",
+                self.cmd, self.cur_x, self.cur_y, self.destx, self.desty, self.maj as i32 + 1, (self.multi[0] & 0xFFF) + 1, self.frgd, self.frgd_mix, self.bkgd, self.bkgd_mix, self.multi[0xA], self.wrt_mask, crtc[0x50]
+            );
+        }
         self.stage.clear();
         self.read_fifo.clear();
         self.op = Op::None;
@@ -593,6 +605,9 @@ impl Engine {
 
     pub fn pix_write_bytes(&mut self, data: &[u8], vram: &mut [u8], crtc: &[u8; 256]) {
         if self.op == Op::None || self.cmd & 0x100 == 0 {
+            if trace_cmd() {
+                eprintln!("s3: stray pixel data ({} bytes)", data.len());
+            }
             return;
         }
         let unit = self.bus_bytes();
@@ -633,12 +648,15 @@ impl Engine {
                 }
             }
         } else {
+            // BYTE SWAP set means "low byte first", which for colour data
+            // is plain memory order; clear means each 16-bit half is
+            // sent high byte first
             let mut bytes = Vec::with_capacity(4);
             for &h in &halves {
                 if u.len() == 1 {
                     bytes.push(h as u8);
                 } else {
-                    bytes.extend_from_slice(&h.to_le_bytes());
+                    bytes.extend_from_slice(&h.to_be_bytes());
                 }
             }
             for c in bytes.chunks(bpp.min(4)) {
@@ -659,13 +677,16 @@ impl Engine {
             return;
         }
         let draw = self.cmd & 0x10 != 0;
+        let cpu_colour = !mono && self.multi[0xA] & 0xC0 == 0;
         for (fg, c) in tokens {
             if self.op == Op::None {
                 return;
             }
             let (px, py) = self.pos();
             if draw {
+                self.cpu_colour = cpu_colour;
                 self.plot(vram, crtc, px, py, fg, c, 0);
+                self.cpu_colour = false;
             }
             self.x += 1;
             if self.x >= self.w {
@@ -711,4 +732,9 @@ impl Engine {
 fn trace_s3() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *T.get_or_init(|| std::env::var_os("PC5X86_TRACE_S3").is_some())
+}
+
+fn trace_cmd() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("PC5X86_TRACE_S3CMD").is_some())
 }

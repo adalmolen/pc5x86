@@ -24,6 +24,10 @@ pub struct Sb16 {
     params: Vec<u8>,
     need: usize,
     reset_latch: bool,
+    /// registers of the (absent) Advanced Signal Processor, which drivers
+    /// probe with DSP commands 04/05/08/0E/0F
+    asp_regs: [u8; 256],
+    asp_init: bool,
     pub rate: u32,
     block8: u32,
     pub mode: Mode,
@@ -68,8 +72,8 @@ impl Default for Sb16 {
 
 fn param_count(c: u8) -> usize {
     match c {
-        0x10 | 0x38 | 0x40 | 0xE0 | 0xE4 | 0xE2 => 1,
-        0x14 | 0x16 | 0x17 | 0x24 | 0x48 | 0x74 | 0x75 | 0x76 | 0x77 | 0x80 | 0x91 | 0x99 | 0x41 | 0x42 => 2,
+        0x04 | 0x08 | 0x0F | 0x10 | 0x38 | 0x40 | 0xE0 | 0xE4 | 0xE2 => 1,
+        0x05 | 0x0E | 0x14 | 0x16 | 0x17 | 0x24 | 0x48 | 0x74 | 0x75 | 0x76 | 0x77 | 0x80 | 0x91 | 0x99 | 0x41 | 0x42 => 2,
         0xB0..=0xCF => 3,
         _ => 0,
     }
@@ -84,6 +88,13 @@ impl Sb16 {
             params: Vec::new(),
             need: 0,
             reset_latch: false,
+            asp_regs: {
+                let mut r = [0u8; 256];
+                r[5] = 0x01;
+                r[9] = 0xF8;
+                r
+            },
+            asp_init: false,
             rate: 11025,
             block8: 0x7FF,
             mode: Mode::None,
@@ -220,7 +231,15 @@ impl Sb16 {
         if !(0x220..0x230).contains(&port) {
             return None;
         }
-        Some(match port - 0x220 {
+        let r = self.io_read_dsp(port);
+        if trace_sb() && port != 0x22E && port != 0x22C {
+            eprintln!("sb: in {port:03X} = {r:02X}");
+        }
+        Some(r)
+    }
+
+    fn io_read_dsp(&mut self, port: u16) -> u8 {
+        match port - 0x220 {
             0x0 | 0x8 | 0x2 => self.opl.read_status(),
             0x1 | 0x3 | 0x9 => 0xFF,
             0x4 => self.mixer_idx,
@@ -236,7 +255,7 @@ impl Sb16 {
                 0xFF
             }
             _ => 0xFF,
-        })
+        }
     }
 
     /// Returns false when the port does not belong to the card.
@@ -285,6 +304,9 @@ impl Sb16 {
         }
         if !(0x220..0x230).contains(&port) {
             return false;
+        }
+        if trace_sb() {
+            eprintln!("sb: out {port:03X} {v:02X}");
         }
         match port - 0x220 {
             0x0 | 0x8 => self.opl.addr[0] = v,
@@ -339,6 +361,22 @@ impl Sb16 {
     fn execute(&mut self, c: u8, p: &[u8]) {
         let w = |p: &[u8]| p[0] as u32 | (p[1] as u32) << 8;
         match c {
+            // ASP/CSP commands, answered like a card without a working ASP
+            // chip; the Windows 95 driver waits for the 0F replies
+            0x04 => self.asp_init = p[0] & 0xF1 == 0xF1,
+            0x05 => {}
+            0x08 => {
+                if p[0] == 0x03 {
+                    self.out.push_back(0x18);
+                }
+            }
+            0x0E => self.asp_regs[p[0] as usize] = p[1],
+            0x0F => {
+                if self.asp_init && p[0] == 0x83 {
+                    self.asp_regs[0x83] = !self.asp_regs[0x83];
+                }
+                self.out.push_back(self.asp_regs[p[0] as usize]);
+            }
             0x10 => {
                 let s = (p[0] as i32 - 128) * 256;
                 self.out_l = s;
@@ -617,4 +655,9 @@ impl Sb16 {
 fn trace_opl() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *T.get_or_init(|| std::env::var_os("PC5X86_TRACE_OPL").is_some())
+}
+
+fn trace_sb() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("PC5X86_TRACE_SB").is_some())
 }

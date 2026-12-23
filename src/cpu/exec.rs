@@ -873,6 +873,13 @@ impl Cpu {
                 } else {
                     if self.eflags & IF == 0 {
                         self.inhibit = true;
+                        if self.idle_loop_follows(bus) {
+                            // STI; NOP; NOP; CLI; JMP back: the Windows 95
+                            // scheduler's idle loop. Wait for the next
+                            // interrupt like HLT instead of spinning.
+                            self.inhibit = false;
+                            self.halted = true;
+                        }
                     }
                     self.eflags |= IF;
                 }
@@ -1779,3 +1786,21 @@ static IS_PREFIX: [bool; 256] = {
     }
     t
 };
+
+impl Cpu {
+    /// True when the code after an STI is `NOP; NOP; CLI; JMP rel32` with a
+    /// backward jump (the idle loop of the Windows 95 VMM).
+    fn idle_loop_follows(&self, bus: &mut Bus) -> bool {
+        let lin = self.seg[super::CS].base.wrapping_add(self.eip);
+        if lin & 0xFFF > 0x1000 - 8 {
+            return false;
+        }
+        let Some(p) = self.peek_translate(bus, lin) else { return false };
+        let p = p as usize;
+        if !bus.is_ram_page(p as u32) || p + 8 > bus.ram.len() {
+            return false;
+        }
+        let b = &bus.ram[p..p + 8];
+        b[..4] == [0x90, 0x90, 0xFA, 0xE9] && b[7] & 0x80 != 0
+    }
+}

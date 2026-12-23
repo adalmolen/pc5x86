@@ -279,11 +279,15 @@ pub struct Channel {
     pub trace: bool,
     /// a sector of the hard disk was written (host drive write-back)
     pub disk_written: bool,
+    /// the BIOS will write a READ command only to show the Windows 95
+    /// driver which sector INT 13h read; the drive ignores it
+    /// (until this time, in ns)
+    pub fake_cmd: Option<u64>,
 }
 
 impl Channel {
     pub fn new() -> Channel {
-        Channel { drives: [None, None], sel: 0, feature: 0, count: 1, sector: 1, cyl: 0, head: 0, hob: [0; 4], devctl: 0, irq: false, now: 0, authentic: false, trace: std::env::var_os("PC5X86_TRACE_ATAPI").is_some(), disk_written: false }
+        Channel { drives: [None, None], sel: 0, feature: 0, count: 1, sector: 1, cyl: 0, head: 0, hob: [0; 4], devctl: 0, irq: false, now: 0, authentic: false, trace: std::env::var_os("PC5X86_TRACE_ATAPI").is_some(), disk_written: false, fake_cmd: None }
     }
 
     pub fn reset(&mut self) {
@@ -507,6 +511,9 @@ impl Channel {
             return self.atapi_command(cmd);
         }
         let now = self.now;
+        if self.fake_cmd.take().is_some_and(|t| now <= t) && cmd == 0x20 {
+            return;
+        }
         match cmd {
             0xEC => {
                 let id = self.identify_ata();

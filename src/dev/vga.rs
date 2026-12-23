@@ -343,7 +343,7 @@ impl Vga {
 
     fn mmio_read(&mut self, a: u32) -> u8 {
         let off = a - 0xA_0000;
-        if off >= 0x8000 {
+        if off >= 0x8000 && off & 0xFFFC != 0xE2E8 {
             let port = off as u16 & !1;
             let v = self.engine.read_mmio(port, &mut self.vram, &self.crtc);
             return if off & 1 != 0 { (v >> 8) as u8 } else { v as u8 };
@@ -354,7 +354,7 @@ impl Vga {
 
     fn mmio_write(&mut self, a: u32, v: u8) {
         let off = a - 0xA_0000;
-        if off >= 0x8000 {
+        if off >= 0x8000 && off & 0xFFFC != 0xE2E8 {
             if off & 1 == 0 {
                 self.mmio_lo[0] = v;
             } else {
