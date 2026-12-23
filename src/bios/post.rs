@@ -157,6 +157,8 @@ fn init_hardware(m: &mut Machine) {
     if b.post.cold {
         let visible = d.hostfs.is_some() && c_partitioned(bus);
         bus.dev.host_visible = visible;
+        bus.dev.cmos.second_disk = visible;
+        bus.dev.cmos.config_bytes();
     }
     let _ = c;
 }

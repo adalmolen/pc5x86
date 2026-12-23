@@ -23,6 +23,8 @@ pub struct Cmos {
     last_second: i64,
     /// extended memory in KB reported in the configuration bytes
     pub ext_kb: u16,
+    /// a second hard disk (the host folder drive) is configured
+    pub second_disk: bool,
 }
 
 fn bcd(v: i64) -> u8 {
@@ -38,7 +40,7 @@ impl Cmos {
         if let Some(s) = saved.filter(|_| valid) {
             ram.copy_from_slice(s);
         }
-        let mut c = Cmos { ram, index: 0, nmi_disabled: false, base: hosttime::local_now(), now: 0, next_periodic: 0, last_second: 0, ext_kb: 7168 };
+        let mut c = Cmos { ram, index: 0, nmi_disabled: false, base: hosttime::local_now(), now: 0, next_periodic: 0, last_second: 0, ext_kb: 7168, second_disk: false };
         if !valid || !c.options_valid() {
             c.load_defaults();
         }
@@ -75,9 +77,11 @@ impl Cmos {
     pub fn config_bytes(&mut self) {
         let base_kb = 640u16;
         let ext_kb = self.ext_kb;
-        self.ram[0x12] = 0xF0; // drive C: extended type, no second (D: is reported by the BIOS itself)
+        // extended drive types: C:, and the host folder drive when present
+        // (Windows 95's IDE driver only uses a slave that is listed here)
+        self.ram[0x12] = if self.second_disk { 0xFF } else { 0xF0 };
         self.ram[0x19] = 47;
-        self.ram[0x1A] = 0;
+        self.ram[0x1A] = if self.second_disk { 47 } else { 0 };
         self.ram[0x14] = 0x02 | if self.ram[0x10] & 0xF0 != 0 { 0x01 } else { 0 }; // FPU, floppy present, VGA (00)
         self.ram[0x15] = base_kb as u8;
         self.ram[0x16] = (base_kb >> 8) as u8;

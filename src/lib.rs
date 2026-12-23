@@ -11,6 +11,7 @@ pub mod hosttime;
 pub mod machine;
 pub mod net;
 pub mod profile;
+pub mod resample;
 pub mod sfx;
 #[cfg(feature = "audio")]
 pub mod audio;

@@ -6,6 +6,8 @@
 //! tremolo/vibrato LFOs, feedback, 2-op and 4-op connections and the
 //! rhythm (percussion) mode.
 
+use crate::resample::Resampler;
+
 const NATIVE_RATE: f64 = 49716.0;
 
 fn tables() -> (&'static [u16; 256], &'static [u16; 256]) {
@@ -27,6 +29,8 @@ fn tables() -> (&'static [u16; 256], &'static [u16; 256]) {
 const MULT: [u32; 16] = [1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 20, 24, 24, 30, 30];
 const KSL_ROM: [u8; 16] = [0, 32, 40, 45, 48, 51, 53, 55, 56, 58, 59, 60, 61, 62, 63, 64];
 const EG_INC: [[u8; 8]; 4] = [[0, 1, 0, 1, 0, 1, 0, 1], [0, 1, 0, 1, 1, 1, 0, 1], [0, 1, 1, 1, 0, 1, 1, 1], [0, 1, 1, 1, 1, 1, 1, 1]];
+
+const EG_EXTRA: [[u8; 4]; 4] = [[0, 0, 0, 0], [0, 0, 0, 1], [0, 1, 0, 1], [0, 1, 1, 1]];
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum Env {
@@ -95,9 +99,7 @@ pub struct Opl3 {
     lfo_am_pos: u32,
     lfo_vib_pos: u32,
     noise: u32,
-    frac: f64,
-    prev_s: (i32, i32),
-    cur_s: (i32, i32),
+    resampler: Option<Resampler>,
     pub opl2_only: bool,
     idle_samples: u32,
 }
@@ -144,9 +146,7 @@ impl Opl3 {
             lfo_am_pos: 0,
             lfo_vib_pos: 0,
             noise: 1,
-            frac: 0.0,
-            prev_s: (0, 0),
-            cur_s: (0, 0),
+            resampler: None,
             opl2_only: false,
             idle_samples: 0,
         };
@@ -286,6 +286,11 @@ impl Opl3 {
                 if c > 8 {
                     return;
                 }
+                // In a 4-operator pair the first channel gives the pitch and
+                // the key of all four operators.
+                let four = |n: usize| self.new3 && self.four_op & (1 << (n + bank * 3)) != 0;
+                let pair_first = c < 3 && four(c);
+                let pair_second = (3..6).contains(&c) && four(c - 3);
                 let ch = &mut self.ch[base_ch + c];
                 match reg & 0xF0 {
                     0xA0 => ch.fnum = (ch.fnum & 0x300) | v as u16,
@@ -293,9 +298,14 @@ impl Opl3 {
                         ch.fnum = (ch.fnum & 0xFF) | ((v as u16 & 3) << 8);
                         ch.block = (v >> 2) & 7;
                         let key = v & 0x20 != 0;
-                        let [a, b] = CH_SLOTS[c];
-                        self.set_key(base_slot + a, key, 1);
-                        self.set_key(base_slot + b, key, 1);
+                        if pair_second {
+                            return;
+                        }
+                        for n in [c, c + 3].into_iter().take(1 + pair_first as usize) {
+                            let [a, b] = CH_SLOTS[n];
+                            self.set_key(base_slot + a, key, 1);
+                            self.set_key(base_slot + b, key, 1);
+                        }
                     }
                     0xC0 => {
                         ch.fb = (v >> 1) & 7;
@@ -380,9 +390,12 @@ impl Opl3 {
                 EG_INC[rl][((counter >> shift) & 7) as usize] as i32
             }
         } else {
-            let base = EG_INC[rl][(counter & 7) as usize] as i32 + if rl == 0 { 1 } else { 0 };
-            let base = if rl == 0 { 1 } else { base.max(1) };
-            base << (rh - 12)
+            // the fastest rates step every sample, by 1 or more
+            match rh {
+                12 => EG_INC[rl][(counter & 7) as usize] as i32,
+                13 | 14 => (1 + EG_EXTRA[rl][((counter >> 1) & 3) as usize] as i32) << (rh - 13),
+                _ => 4,
+            }
         };
         match op.env {
             Env::Attack => {
@@ -489,10 +502,11 @@ impl Opl3 {
     fn phase_inc(&self, slot: usize, ch: &Ch, vib: i32) -> u32 {
         let op = &self.ops[slot];
         let mut f = ch.fnum as i32;
-        if op.vib {
+        if op.vib && vib != 0 {
             let range = (f >> 7) & 7;
-            let d = (range * vib) >> if self.vib_deep { 0 } else { 1 };
-            f += d;
+            // half depth at the odd positions, full depth at the peaks
+            let d = (range >> (2 - vib.abs())) >> if self.vib_deep { 0 } else { 1 };
+            f += d * vib.signum();
         }
         ((((f.max(0) as u32) << ch.block) >> 1) * MULT[op.mult as usize]) >> 1
     }
@@ -663,25 +677,80 @@ impl Opl3 {
         (bd * 2, (hh + sd) * 2, (tt + cy) * 2)
     }
 
-    /// Produce one sample at the given output rate (linear interpolation).
+    /// Produce one sample at the given output rate.
     pub fn sample(&mut self, out_rate: f64) -> (i32, i32) {
         if self.idle_samples > 200_000 {
             return (0, 0);
         }
-        self.frac += NATIVE_RATE / out_rate;
-        while self.frac >= 1.0 {
-            self.frac -= 1.0;
-            self.prev_s = self.cur_s;
-            self.cur_s = self.native_sample();
-            if self.cur_s == (0, 0) && self.ops.iter().all(|o| o.eg >= 511) {
+        let mut rs = self.resampler.take().unwrap_or_else(|| Resampler::new(NATIVE_RATE, out_rate));
+        let out = rs.next(|| {
+            let (l, r) = self.native_sample();
+            if (l, r) == (0, 0) && self.ops.iter().all(|o| o.eg >= 511) {
                 self.idle_samples += 1;
             } else {
                 self.idle_samples = 0;
             }
+            // the DAC takes 16 bits
+            [l.clamp(-32768, 32767) as f32, r.clamp(-32768, 32767) as f32]
+        });
+        self.resampler = Some(rs);
+        (out[0] as i32, out[1] as i32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reg(o: &mut Opl3, bank: usize, r: u8, v: u8) {
+        o.addr[bank] = r;
+        o.write(bank, v);
+    }
+
+    /// Native samples a full-scale decay (0 to 496) takes at decay rate `dr`.
+    fn decay_time(dr: u8) -> u32 {
+        let mut o = Opl3::new();
+        reg(&mut o, 0, 0x60, 0xF0 | dr);
+        reg(&mut o, 0, 0x80, 0xF0);
+        reg(&mut o, 0, 0xC0, 0x01);
+        reg(&mut o, 0, 0xB0, 0x20);
+        let mut n = 0;
+        while o.ops[0].env != Env::Sustain {
+            o.native_sample();
+            n += 1;
         }
-        let t = self.frac;
-        let l = self.prev_s.0 as f64 + (self.cur_s.0 - self.prev_s.0) as f64 * t;
-        let r = self.prev_s.1 as f64 + (self.cur_s.1 - self.prev_s.1) as f64 * t;
-        (l as i32, r as i32)
+        n
+    }
+
+    #[test]
+    fn every_decay_rate_doubles_the_speed() {
+        for dr in 8..14 {
+            let q = decay_time(dr) as f64 / decay_time(dr + 1) as f64;
+            assert!((1.9..2.1).contains(&q), "rate {dr}: {q}");
+        }
+    }
+
+    #[test]
+    fn four_op_pair_shares_one_key() {
+        let mut o = Opl3::new();
+        reg(&mut o, 1, 0x05, 1);
+        reg(&mut o, 1, 0x04, 1);
+        reg(&mut o, 0, 0xB0, 0x20);
+        assert!([0, 3, 6, 9].iter().all(|&s| o.ops[s].key == 1));
+        reg(&mut o, 0, 0xB3, 0x00);
+        assert_eq!(o.ops[6].key, 1);
+        reg(&mut o, 0, 0xB0, 0x00);
+        assert!([0, 3, 6, 9].iter().all(|&s| o.ops[s].key == 0));
+    }
+
+    #[test]
+    fn deep_vibrato_is_14_cents() {
+        let mut o = Opl3::new();
+        reg(&mut o, 0, 0x20, 0x41);
+        reg(&mut o, 0, 0xBD, 0x40);
+        let ch = Ch { fnum: 0x200, block: 4, ..Ch::default() };
+        let base = o.phase_inc(0, &ch, 0) as f64;
+        let cents = 1200.0 * (o.phase_inc(0, &ch, 2) as f64 / base).log2();
+        assert!((13.0..15.0).contains(&cents), "{cents}");
     }
 }
