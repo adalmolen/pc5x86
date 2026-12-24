@@ -24,5 +24,6 @@ for pair in x86_64:x86_64 aarch64:arm64; do
   mkdir -p "$d"
   cp target/$a-unknown-linux-gnu/release/pc5x86 "$d/pc5x86"
   cp README.md "$d/MANUAL.md"
+  cp LICENSE THIRD_PARTY.md "$d/"
   tar -C dist -czf "dist/pc5x86-linux-$name.tar.gz" "pc5x86-linux-$name"
 done

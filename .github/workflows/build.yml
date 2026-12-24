@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   macos:
@@ -39,8 +39,9 @@ jobs:
           codesign --force --deep --sign - "$APP"
           lipo -info "$APP/Contents/MacOS/pc5x86"
           cp README.md dist/MANUAL.md
+          cp LICENSE THIRD_PARTY.md dist/
           cd dist && ditto -c -k --keepParent "PC-5x86.app" ../pc5x86-macos-universal.zip
-          cd .. && zip -j pc5x86-macos-universal.zip dist/MANUAL.md
+          cd .. && zip -j pc5x86-macos-universal.zip dist/MANUAL.md dist/LICENSE dist/THIRD_PARTY.md
       - name: Smoke test (headless boot without disks)
         run: |
           PC5X86_HOME=$RUNNER_TEMP/pc5x86 "dist/PC-5x86.app/Contents/MacOS/pc5x86" --headless --fast --seconds 4 --dump-text
@@ -63,6 +64,8 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item target/release/pc5x86.exe dist/
           Copy-Item README.md dist/MANUAL.md
+          Copy-Item LICENSE dist/LICENSE.txt
+          Copy-Item THIRD_PARTY.md dist/
           Compress-Archive -Path dist/* -DestinationPath pc5x86-windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -94,6 +97,8 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [macos, windows, linux]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -112,6 +117,7 @@ jobs:
           - **Linux** (glibc 2.17+): `pc5x86-linux-x86_64.tar.gz` or `pc5x86-linux-arm64.tar.gz`
 
           Unpack and start. The manual (MANUAL.md) is included in every package.
+          Free software under the GNU General Public License v3.0.
           NOTES
           gh release create latest --target "${{ github.sha }}" --title "PC-5x86 (latest version)" \
             --notes-file notes.md --latest \

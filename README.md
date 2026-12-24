@@ -408,11 +408,20 @@ The only external libraries are minifb (window, a patched copy in
   computer cannot keep up, the emulated processor gets somewhat slower, but
   the clock, music and sound keep their normal pace.
 
+## Contributing
+
+PC-5x86 is open source and contributions are welcome: bug reports, code and
+documentation. Read `CONTRIBUTING.md` first. All changes go through a pull
+request to the `main` branch at https://github.com/adalmolen/pc5x86.
+
 ## Licenses
 
-* This emulator: MIT License, see `LICENSE`.
+* This emulator: Copyright (C) 2026 The PC-5x86 authors. Licensed under the
+  GNU General Public License v3.0 (GPL-3.0), see `LICENSE`. It comes without
+  any warranty. The source code is at https://github.com/adalmolen/pc5x86.
 * Video card fonts: from SeaBIOS (vgasrc/vgafonts.c, LGPL), originally based
   on the fntcol16 collection by Joseph Gil.
+* Libraries: see `THIRD_PARTY.md`.
 * All product names mentioned (AMD, Am5x86, S3, Trio64, Sound Blaster,
   Creative, NE2000, Microsoft, MS-DOS, Windows and others) are trademarks of
   their respective owners. The PC-5x86 is a fictional machine; this is an

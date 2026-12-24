@@ -3,7 +3,8 @@ name = "pc5x86"
 version = "0.1.0"
 edition = "2024"
 description = "PC-5x86: a mid-1990s AMD Am5x86-133 PC emulator"
-license = "MIT"
+license = "GPL-3.0-only"
+repository = "https://github.com/adalmolen/pc5x86"
 
 [features]
 default = ["gui", "audio"]
