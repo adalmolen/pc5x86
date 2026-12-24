@@ -497,6 +497,16 @@ fn ega_color(i: u8) -> [u8; 3] {
     [c(4, 0x20), c(2, 0x10), c(1, 0x08)]
 }
 
+/// The 200-line graphics modes use 16 colours the CGA way: bit 4 is the
+/// intensity and colour 6 is brown.
+fn cga_color(i: u8) -> [u8; 3] {
+    ega_color(match i & 0x17 {
+        6 => 0x14,
+        c if c & 0x10 != 0 => 0x38 | (c & 7),
+        c => c,
+    })
+}
+
 fn mono_color(i: u8) -> [u8; 3] {
     let v = (if i & 0x08 != 0 { 0x2A } else { 0 }) + (if i & 0x10 != 0 { 0x15 } else { 0 });
     [v, v, v]
@@ -558,6 +568,11 @@ fn load_dac(bus: &mut Bus, mode: u8, grey: bool) {
         0x07 | 0x0F => {
             for i in 0..256 {
                 set(v, i, mono_color(i as u8 & 0x3F));
+            }
+        }
+        0x04..=0x06 | 0x0D | 0x0E => {
+            for i in 0..256 {
+                set(v, i, cga_color(i as u8));
             }
         }
         0x13 | 0xFF => {
@@ -2044,4 +2059,31 @@ fn vesa_window(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
 /// Far-call entry of the VESA window function (mode info WinFuncPtr).
 pub fn vesa_window_call(b: &mut Bios, c: &mut Cpu, bus: &mut Bus) {
     vesa_window(b, c, bus);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The 16 colours are the same in every 16-colour mode, whatever
+    /// palette numbers the mode uses for them.
+    #[test]
+    fn sixteen_colours_look_the_same_in_every_mode() {
+        let want: Vec<[u8; 3]> = default_256()[..16].to_vec();
+        let mut m = crate::machine::Machine::new();
+        for mode in [0x03, 0x0D, 0x0E, 0x10, 0x12] {
+            let sm = STD_MODES.iter().find(|s| s.mode == mode).unwrap();
+            load_dac(&mut m.bus, mode, false);
+            let got: Vec<[u8; 3]> = sm.attr[..16].iter().map(|&a| m.bus.dev.vga.pal[a as usize]).collect();
+            assert_eq!(got, want, "mode {mode:02X}");
+        }
+        // CGA: cyan, magenta, white; and white on black
+        for (mode, colours) in [(0x04, vec![11, 13, 15]), (0x06, vec![15])] {
+            let sm = STD_MODES.iter().find(|s| s.mode == mode).unwrap();
+            load_dac(&mut m.bus, mode, false);
+            for (i, c) in colours.into_iter().enumerate() {
+                assert_eq!(m.bus.dev.vga.pal[sm.attr[i + 1] as usize], want[c], "mode {mode:02X}");
+            }
+        }
+    }
 }
