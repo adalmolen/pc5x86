@@ -12,6 +12,7 @@ pub mod machine;
 pub mod net;
 pub mod profile;
 pub mod resample;
+pub mod runner;
 pub mod sfx;
 #[cfg(feature = "audio")]
 pub mod audio;

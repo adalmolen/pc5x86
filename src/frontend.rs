@@ -4,10 +4,12 @@
 
 use crate::config::Config;
 use crate::dev::vga::Frame;
-use crate::machine::{AUDIO_RATE, Machine};
+use crate::machine::Machine;
+use crate::runner::Runner;
 use crate::sfx::Sfx;
 use minifb::{CursorStyle, Key, KeyRepeat, MouseButton, MouseMode, Scale, ScaleMode, Window, WindowOptions};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 const W: usize = 1504;
@@ -812,9 +814,7 @@ struct Ui {
     captured: bool,
     last_mouse: Option<(f32, f32)>,
     quit: bool,
-    sfx: Sfx,
-    /// emulated time the machine should have reached (ns)
-    emu_target: u64,
+    sfx: Arc<Mutex<Sfx>>,
     tray: f32,
     tray_open: bool,
     last_geom: (usize, usize, bool),
@@ -822,6 +822,10 @@ struct Ui {
 }
 
 impl Ui {
+    fn fx(&self) -> MutexGuard<'_, Sfx> {
+        self.sfx.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn label(&self, m: &mut Machine, a: Action) -> String {
         let fname = m.bus.dev.floppy[0].as_ref().map(|d| d.name()).unwrap_or_else(|| "empty".into());
         let cdname = m.bus.dev.ide[1].cdrom().and_then(|a| a.image.as_ref().map(|i| i.name())).unwrap_or_else(|| "empty".into());
@@ -836,7 +840,7 @@ impl Ui {
             Action::Turbo => format!("Turbo (133 MHz / 25 MHz)        {}", on_off(m.turbo)),
             Action::Unlimited => format!("Unlimited speed                 {}", on_off(self.cfg.unlimited_speed)),
             Action::Crt => format!("CRT look                        {}", on_off(self.cfg.crt_effect)),
-            Action::Sounds => format!("Drive and fan sounds            {}", on_off(self.sfx.enabled)),
+            Action::Sounds => format!("Drive and fan sounds            {}", on_off(self.fx().enabled)),
             Action::Volume => format!("Volume                     ◄ {:3}% ►", (self.cfg.volume * 100.0).round() as i32),
             Action::Capture => format!("Mouse capture                   {}", on_off(self.captured)),
             Action::CtrlAltDel => "Ctrl+Alt+Del (warm boot)".into(),
@@ -910,13 +914,12 @@ impl Ui {
             }
             Action::Unlimited => {
                 self.cfg.unlimited_speed = !self.cfg.unlimited_speed;
-                self.emu_target = m.now();
                 self.message(format!("Unlimited speed {}", on_off(self.cfg.unlimited_speed).to_lowercase()));
             }
             Action::Crt => self.cfg.crt_effect = !self.cfg.crt_effect,
             Action::Sounds => {
-                self.sfx.enabled = !self.sfx.enabled;
-                self.cfg.drive_sounds = self.sfx.enabled;
+                self.cfg.drive_sounds = !self.cfg.drive_sounds;
+                self.fx().enabled = self.cfg.drive_sounds;
             }
             Action::Volume => {}
             Action::Capture => {
@@ -949,7 +952,7 @@ impl Ui {
 
     fn pick_cd(&mut self, m: &mut Machine) {
         m.eject_cd();
-        self.sfx.cd_tray();
+        self.fx().cd_tray();
         let pick = rfd::FileDialog::new()
             .set_title("CD-ROM image")
             .set_directory(self.dir(&self.cfg.cdrom_dir.clone()))
@@ -992,11 +995,10 @@ impl Ui {
         self.power_changed = Instant::now();
         if self.powered {
             m.power_on();
-            self.sfx.power_on();
-            self.emu_target = m.now();
+            self.fx().power_on();
         } else {
             m.power_off();
-            self.sfx.power_off();
+            self.fx().power_off();
             m.bus.dev.audio.clear();
         }
     }
@@ -1178,6 +1180,7 @@ pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
     let mut sfx = Sfx::new();
     sfx.enabled = cfg.drive_sounds;
     sfx.power_on();
+    let sfx = Arc::new(Mutex::new(sfx));
     let mut ui = Ui {
         cfg,
         cfg_path,
@@ -1196,8 +1199,7 @@ pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
         captured: false,
         last_mouse: None,
         quit: false,
-        sfx,
-        emu_target: m.now(),
+        sfx: sfx.clone(),
         tray: 0.0,
         tray_open: false,
         last_geom: (0, 0, true),
@@ -1208,7 +1210,19 @@ pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
     let mut last_fx_hdd = 0u32;
     let mut last_fx_cd = 0u32;
 
-    while win.is_open() && !ui.quit {
+    #[cfg(feature = "audio")]
+    let play: Box<dyn Fn(&[f32]) + Send> = match &audio {
+        Some(a) => Box::new(a.sink()),
+        None => Box::new(|_| {}),
+    };
+    #[cfg(not(feature = "audio"))]
+    let play = |_: &[f32]| {};
+    let mut runner = Runner::start(m, sfx, play);
+
+    while win.is_open() && !ui.quit && runner.alive() {
+        // The machine stands still from here until the picture is fetched.
+        runner.set_options(ui.cfg.unlimited_speed, ui.cfg.volume);
+        let mut m = runner.machine();
         // ------------------------------------------------------- input
         if !win.is_active() {
             if !ui.held.is_empty() {
@@ -1377,8 +1391,8 @@ pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
                 } else if MON_BTN.contains(x, y) {
                     ui.monitor_on = !ui.monitor_on;
                     if ui.monitor_on {
-                        ui.sfx.power_on();
-                        ui.sfx.power = ui.powered;
+                        ui.fx().power_on();
+                        ui.fx().power = ui.powered;
                         ui.power_changed = Instant::now();
                     }
                 } else if on_glass && ui.powered && !hover_ok {
@@ -1388,31 +1402,11 @@ pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
         }
         ui.mouse_was_down = down;
 
-        // ------------------------------------------------------- emulate
+        // ------------------------------------------------ after the input
         let now = Instant::now();
         let dt = (now - last).as_secs_f64().min(0.1);
         last = now;
         if ui.powered {
-            if ui.cfg.unlimited_speed {
-                let budget = Instant::now() + Duration::from_millis(14);
-                while Instant::now() < budget {
-                    let t = m.now() + 2_000_000;
-                    m.run_until(t);
-                }
-                ui.emu_target = m.now();
-            } else {
-                ui.emu_target += (dt * 1e9) as u64;
-                // never fall more than 100 ms behind (slow host)
-                ui.emu_target = ui.emu_target.max(m.now()).min(m.now() + 100_000_000);
-                let budget = Instant::now() + Duration::from_millis(40);
-                while m.now() < ui.emu_target && Instant::now() < budget {
-                    let t = (m.now() + 4_000_000).min(ui.emu_target);
-                    m.run_until(t);
-                }
-                if m.now() < ui.emu_target {
-                    ui.emu_target = m.now();
-                }
-            }
             m.periodic_host();
             if m.bios.power_off_request {
                 m.bios.power_off_request = false;
@@ -1422,71 +1416,60 @@ pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
         }
         // mechanical sounds follow the drives
         let fx = &mut m.bus.dev.fx;
-        ui.sfx.floppy_motor = fx.floppy_motor;
+        ui.fx().floppy_motor = fx.floppy_motor;
         if fx.floppy_steps > 0 {
-            ui.sfx.floppy_seek(fx.floppy_steps);
+            ui.fx().floppy_seek(fx.floppy_steps);
             fx.floppy_steps = 0;
         }
         if fx.floppy_reads > 0 {
-            ui.sfx.floppy_read();
+            ui.fx().floppy_read();
             fx.floppy_reads = 0;
         }
         if fx.hdd_seeks != last_fx_hdd {
-            ui.sfx.hdd_seek(fx.hdd_seeks.wrapping_sub(last_fx_hdd));
+            ui.fx().hdd_seek(fx.hdd_seeks.wrapping_sub(last_fx_hdd));
             last_fx_hdd = fx.hdd_seeks;
         }
         if fx.cd_seeks != last_fx_cd {
-            ui.sfx.cd_seek(fx.cd_seeks.wrapping_sub(last_fx_cd));
+            ui.fx().cd_seek(fx.cd_seeks.wrapping_sub(last_fx_cd));
             last_fx_cd = fx.cd_seeks;
         }
         let emu_now = m.now();
         let cd_active = emu_now < m.bus.dev.fx.cd_led;
         if !cd_active && emu_now > m.bus.dev.fx.cd_led + 20_000_000_000 {
-            ui.sfx.cd_spin = false;
+            ui.fx().cd_spin = false;
         }
         // the tray follows the drive (eject by the guest or the button)
         let tray_open = m.bus.dev.ide[1].cdrom().map(|a| a.tray_open).unwrap_or(false);
         if tray_open != ui.tray_open {
             ui.tray_open = tray_open;
-            ui.sfx.cd_tray();
+            ui.fx().cd_tray();
         }
         let tray_target = if tray_open { 1.0 } else { 0.0 };
         ui.tray += (tray_target - ui.tray).clamp(-(dt as f32) * 1.6, dt as f32 * 1.6);
-
-        // sound: emulator output plus the mechanical noises
-        {
-            let vol = ui.cfg.volume;
-            let a = &mut m.bus.dev.audio;
-            for fr in a.chunks_mut(2) {
-                let s = ui.sfx.sample(AUDIO_RATE as f32) * vol;
-                for v in fr.iter_mut() {
-                    *v += s;
-                }
-            }
-            if a.is_empty() && !ui.powered {
-                // keep the degauss and spin-down audible while off
-                let n = (dt * AUDIO_RATE as f64) as usize;
-                for _ in 0..n.min(8192) {
-                    let s = ui.sfx.sample(AUDIO_RATE as f32) * vol;
-                    a.push(s);
-                    a.push(s);
-                }
-            }
-        }
-        #[cfg(feature = "audio")]
-        if let Some(au) = &audio
-            && !m.bus.dev.audio.is_empty()
-        {
-            au.push(&m.bus.dev.audio);
-        }
-        m.bus.dev.audio.clear();
 
         // ------------------------------------------------------- draw
         out.copy_from_slice(&bg);
         let since = ui.power_changed.elapsed().as_secs_f32();
         let monitor_state;
-        if ui.powered && ui.monitor_on {
+        lamps.power = ui.powered;
+        lamps.turbo = m.turbo;
+        lamps.mhz = if m.turbo { 133 } else { 25 };
+        lamps.hdd = ui.powered && emu_now < m.bus.dev.fx.hdd_led;
+        lamps.fd = ui.powered && (m.bus.dev.fx.floppy_motor || emu_now < m.bus.dev.fx.floppy_led);
+        lamps.fd_disk = m.bus.dev.floppy[0].is_some();
+        lamps.cd = ui.powered && cd_active;
+        lamps.tray = ui.tray;
+        lamps.cd_disc = m.bus.dev.ide[1].cdrom().map(|a| a.image.is_some()).unwrap_or(false);
+        let show = ui.powered && ui.monitor_on;
+        if show {
             m.bus.dev.vga.render(&mut frame);
+            if !frame.blank && !frame.standby && frame.width > 0 && frame.height > 0 {
+                draw_soft_cursor(&m, &mut frame);
+            }
+        }
+        // the machine runs on while the window is drawn
+        drop(m);
+        if show {
             let (sw, sh) = (frame.width as usize, frame.height as usize);
             if frame.standby {
                 monitor_state = 2;
@@ -1504,7 +1487,6 @@ pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
                 // no picture (blanked, stand-by, or the monitor resynchronising)
                 crt.draw(&mut out, &[0], 1, 1, ui.cfg.crt_effect, warm, 0, None);
             } else {
-                draw_soft_cursor(&m, &mut frame);
                 let shift = if sw_t < 0.35 { ((0.35 - sw_t) / 0.23 * 6.0) as i32 } else { 0 };
                 crt.draw(&mut out, &frame.pixels, sw, sh, ui.cfg.crt_effect, warm, shift, None);
             }
@@ -1515,16 +1497,6 @@ pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
             crt.draw(&mut out, &[0], 1, 1, ui.cfg.crt_effect, 0.0, 0, None);
             monitor_state = if ui.monitor_on && !ui.powered { 2 } else { 0 };
         }
-        let fx = &m.bus.dev.fx;
-        lamps.power = ui.powered;
-        lamps.turbo = m.turbo;
-        lamps.mhz = if m.turbo { 133 } else { 25 };
-        lamps.hdd = ui.powered && emu_now < fx.hdd_led;
-        lamps.fd = ui.powered && (fx.floppy_motor || emu_now < fx.floppy_led);
-        lamps.fd_disk = m.bus.dev.floppy[0].is_some();
-        lamps.cd = ui.powered && cd_active;
-        lamps.tray = ui.tray;
-        lamps.cd_disc = m.bus.dev.ide[1].cdrom().map(|a| a.image.is_some()).unwrap_or(false);
         lamps.monitor = if ui.monitor_on { monitor_state.max(if ui.powered { 1 } else { 2 }) } else { 0 };
         draw_dynamic(&mut out, &lamps);
 
@@ -1538,7 +1510,7 @@ pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
             }
         }
         if ui.menu_open {
-            ui.draw_menu(&mut m, &mut out);
+            ui.draw_menu(&mut runner.machine(), &mut out);
         }
         if win.update_with_buffer(&out, W, H).is_err() {
             break;
@@ -1548,6 +1520,11 @@ pub fn run(mut m: Machine, cfg: Config, cfg_path: PathBuf, base: PathBuf) {
     if ui.captured {
         win.set_mouse_capture(false);
     }
+    if !runner.alive() {
+        eprintln!("pc5x86: the machine stopped because of an internal error");
+    }
+    runner.stop();
+    let mut m = runner.machine();
     m.power_off();
     let mut cfg = ui.cfg.clone();
     cfg.turbo = m.turbo;

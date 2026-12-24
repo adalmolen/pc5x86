@@ -289,11 +289,14 @@ fn main() {
         }
         let mut recorded: Vec<f32> = Vec::new();
         let started = std::time::Instant::now();
+        let mut step_times: Vec<f32> = Vec::new();
         let mut t = 0u64;
         let start_cycles = m.cpu.cycles;
         while t < total {
             t += step;
+            let begun = std::time::Instant::now();
             m.run_until(t);
+            step_times.push(begun.elapsed().as_secs_f32() * 1000.0);
             for (when, codes) in typed.iter_mut() {
                 if *when <= t && !codes.is_empty() {
                     let c: Vec<u8> = std::mem::take(codes);
@@ -359,6 +362,13 @@ fn main() {
             m.cpu.seg[cpu::CS].sel,
             m.cpu.eip
         );
+        // debugging: host time per emulated second (average and worst 10 ms)
+        if std::env::var("PC5X86_TIMING").is_ok() {
+            for (n, c) in step_times.chunks(100).enumerate() {
+                let sum: f32 = c.iter().sum();
+                eprintln!("timing {n:4} s: load {:3.0}%  worst step {:5.1} ms  steps over 10 ms: {}", sum / 10.0, c.iter().fold(0f32, |a, &b| a.max(b)), c.iter().filter(|&&v| v > 10.0).count());
+            }
+        }
         if args.trace {
             let p = &m.bus.dev.pic;
             eprintln!(
@@ -394,6 +404,11 @@ fn main() {
         if let Some(p) = &args.wav {
             save_wav(&recorded, p);
         }
+        // debugging: PC5X86_REALTIME=seconds goes on in real time, the way
+        // the window does it, and reports gaps in the sound
+        if let Some(s) = std::env::var("PC5X86_REALTIME").ok().and_then(|v| v.parse().ok()) {
+            m = real_time(m, s);
+        }
         m.power_off();
         return;
     }
@@ -405,6 +420,49 @@ fn main() {
         eprintln!("pc5x86: built without window support; use --headless");
         let _ = (cfg, cfg_path, base);
     }
+}
+
+fn real_time(m: Machine, seconds: u64) -> Machine {
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+    let player = Arc::new(Mutex::new(pc5x86::resample::Player::new(44_100.0, 48_000.0)));
+    let queue = player.clone();
+    let sfx = Arc::new(Mutex::new(pc5x86::sfx::Sfx::new()));
+    let mut runner = pc5x86::runner::Runner::start(m, sfx, move |s| queue.lock().unwrap().push(s));
+    let begun = Instant::now();
+    let mut frame = pc5x86::dev::vga::Frame { width: 0, height: 0, pixels: Vec::new(), blank: false, standby: false, text: true };
+    let (mut played, mut lowest, mut wait) = (0u64, usize::MAX, Duration::ZERO);
+    let mut icount = runner.machine().cpu.icount;
+    for second in 1..=seconds {
+        let gaps = player.lock().unwrap().gaps;
+        while begun.elapsed() < Duration::from_secs(second) {
+            // the sound device: blocks of 512 frames
+            while (begun.elapsed().as_secs_f64() * 48_000.0) as u64 > played + 512 {
+                let mut p = player.lock().unwrap();
+                lowest = lowest.min(p.queued());
+                p.begin_block();
+                (0..512).for_each(|_| {
+                    p.next_frame();
+                });
+                played += 512;
+            }
+            // the window, 60 times per second
+            if played / 800 != (played.saturating_sub(512)) / 800 {
+                let t = Instant::now();
+                let mut m = runner.machine();
+                wait = wait.max(t.elapsed());
+                m.bus.dev.vga.render(&mut frame);
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let m = runner.machine();
+        let gaps = player.lock().unwrap().gaps - gaps;
+        eprintln!("real time {second:3} s: gaps {gaps}  lowest queue {lowest}  {:.0} MIPS  longest wait of the window {:.1} ms", (m.cpu.icount - icount) as f64 / 1e6, wait.as_secs_f64() * 1e3);
+        icount = m.cpu.icount;
+        (lowest, wait) = (usize::MAX, Duration::ZERO);
+    }
+    runner.stop();
+    std::mem::take(&mut *runner.machine())
 }
 
 /// The folder of the PC to start: the last one used, or a new one made with

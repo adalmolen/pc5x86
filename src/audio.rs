@@ -36,16 +36,15 @@ impl Audio {
         Some(Audio { _stream: stream, shared })
     }
 
-    /// Queue interleaved stereo samples (44.1 kHz).
-    pub fn push(&self, samples: &[f32]) {
-        if let Ok(mut p) = self.shared.lock() {
-            p.push(samples);
+    /// Function that queues interleaved stereo samples (44.1 kHz), for the
+    /// thread that runs the machine.
+    pub fn sink(&self) -> impl Fn(&[f32]) + Send + 'static {
+        let shared = self.shared.clone();
+        move |samples| {
+            if let Ok(mut p) = shared.lock() {
+                p.push(samples);
+            }
         }
-    }
-
-    /// Stereo frames waiting to be played.
-    pub fn queued(&self) -> usize {
-        self.shared.lock().map(|s| s.queued()).unwrap_or(0)
     }
 }
 

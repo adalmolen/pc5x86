@@ -90,6 +90,8 @@ pub struct Player {
     gain: f32,
     /// frame the output fades away from after the queue ran dry
     last: [f32; 2],
+    /// times the queue ran dry
+    pub gaps: u32,
 }
 
 const FADE_S: f64 = 0.005;
@@ -99,7 +101,7 @@ impl Player {
         let rs = Resampler::new(src_rate, dst_rate);
         let base_step = rs.step;
         let target = src_rate * 0.06;
-        Player { queue: VecDeque::with_capacity(src_rate as usize), rs, base_step, rate: src_rate, target, level: target, buffering: true, gain: 0.0, last: [0.0; 2] }
+        Player { queue: VecDeque::with_capacity(src_rate as usize), rs, base_step, rate: src_rate, target, level: target, buffering: true, gain: 0.0, last: [0.0; 2], gaps: 0 }
     }
 
     /// Queue interleaved stereo samples.
@@ -144,7 +146,7 @@ impl Player {
     pub fn next_frame(&mut self) -> [f32; 2] {
         let ramp = (1.0 / (self.rate * FADE_S)) as f32;
         let (queue, last, buffering, gain) = (&mut self.queue, &mut self.last, &mut self.buffering, &mut self.gain);
-        let (target, rate) = (&mut self.target, self.rate);
+        let (target, rate, gaps) = (&mut self.target, self.rate, &mut self.gaps);
         self.rs.next(|| {
             if !*buffering {
                 if let Some(s) = queue.pop_front() {
@@ -161,6 +163,7 @@ impl Player {
                 }
                 // ran dry: keep a little more in stock from now on
                 *buffering = true;
+                *gaps += 1;
                 *gain = 0.0;
                 *target = (*target + rate * 0.02).min(rate * 0.14);
             }

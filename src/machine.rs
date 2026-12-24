@@ -732,6 +732,9 @@ pub struct Machine {
     pub bus: Bus,
     pub bios: Bios,
     pub turbo: bool,
+    /// extra cycles per instruction (average) for a host that cannot keep up
+    stretch: f32,
+    stretch_acc: f32,
     pub powered: bool,
     pub trace: bool,
     next_tick: u64,
@@ -747,7 +750,7 @@ impl Machine {
         let mut bus = Bus::new(crate::bus::RAM_SIZE);
         let bios = Bios::new();
         bios.install_roms(&mut bus);
-        Machine { cpu: Cpu::new(), bus, bios, turbo: true, powered: false, trace: false, next_tick: 0, trace_irq: std::env::var("PC5X86_TRACE_IRQ").ok().and_then(|v| v.parse().ok()).unwrap_or(0), trace_steps: 0, watch_last: 0, watch_lin: std::env::var("PC5X86_WATCH_LIN").ok().and_then(|v| u32::from_str_radix(&v, 16).ok()) }
+        Machine { cpu: Cpu::new(), bus, bios, turbo: true, stretch: 0.0, stretch_acc: 0.0, powered: false, trace: false, next_tick: 0, trace_irq: std::env::var("PC5X86_TRACE_IRQ").ok().and_then(|v| v.parse().ok()).unwrap_or(0), trace_steps: 0, watch_last: 0, watch_lin: std::env::var("PC5X86_WATCH_LIN").ok().and_then(|v| u32::from_str_radix(&v, 16).ok()) }
     }
 
     /// Change the installed memory (MB, clamped to the supported range).
@@ -827,6 +830,11 @@ impl Machine {
         self.cpu.slow = if on { 0 } else { 4 };
     }
 
+    /// Slow the CPU down by `extra` cycles per instruction on average.
+    pub fn set_stretch(&mut self, extra: f32) {
+        self.stretch = extra;
+    }
+
     /// Run until emulated time reaches `until` (ns).
     pub fn run_until(&mut self, until: u64) {
         if !self.powered {
@@ -847,6 +855,11 @@ impl Machine {
                 let Bus { ram, dev, .. } = &mut self.bus;
                 dev.tick(ram, now);
                 self.next_tick = now + TICK_NS;
+                // whole cycles only: spread the fraction over the ticks
+                self.stretch_acc += self.stretch;
+                let whole = self.stretch_acc as u32;
+                self.stretch_acc -= whole as f32;
+                self.cpu.slow = if self.turbo { 0 } else { 4 } + whole;
                 self.bios.periodic(&mut self.cpu, &mut self.bus, now);
             }
             if self.bus.dev.reset_request {
