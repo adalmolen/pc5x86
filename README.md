@@ -404,9 +404,9 @@ The only external libraries are minifb (window, a patched copy in
 * The network has no IPv6.
 * Speed: the processor is an interpreter that counts 486 clock cycles. On a
   2.1 GHz server core it runs CPU-heavy programs at about 80% of a real
-  Am5x86-133; a recent desktop or an Apple Silicon Mac should reach full
-  speed. If your computer is too slow, the emulated PC runs slower as a
-  whole (its clock slows down with it), so programs still behave correctly.
+  Am5x86-133; an Apple Silicon Mac comes to about full speed. If your
+  computer cannot keep up, the emulated processor gets somewhat slower, but
+  the clock, music and sound keep their normal pace.
 
 ## Licenses
 
