@@ -17,6 +17,7 @@ struct Args {
     network: bool,
     memory: Option<u32>,
     setup: bool,
+    pc: Option<String>,
     headless: bool,
     seconds: f64,
     type_text: Vec<(f64, String)>,
@@ -43,6 +44,7 @@ fn usage() -> ! {
          --network            network (NAT) on\n\
          --memory MB          installed memory, 2 - 64 MB (default 8)\n\
          --new-pc             set up another PC (name, memory, folder)\n\
+         --pc NAME            open this PC (name or folder) without asking\n\
          --config FILE        settings file (default ~/PC5x86/pc5x86.toml)\n\
          --boot a|c|cd        boot from this drive only\n\
          --headless           run without a window (testing)\n\
@@ -70,6 +72,7 @@ fn parse_args() -> Args {
         network: false,
         memory: None,
         setup: false,
+        pc: None,
         headless: false,
         seconds: 10.0,
         type_text: Vec::new(),
@@ -97,6 +100,7 @@ fn parse_args() -> Args {
             "--network" => a.network = true,
             "--memory" => a.memory = val().parse().ok(),
             "--new-pc" => a.setup = true,
+            "--pc" => a.pc = Some(val()),
             "--headless" => a.headless = true,
             "--seconds" => a.seconds = val().parse().unwrap_or(10.0),
             "--boot" => {
@@ -183,15 +187,27 @@ fn save_wav(samples: &[f32], path: &std::path::Path) {
 fn main() {
     let args = parse_args();
     let mut base = config::data_dir();
+    // held until the program ends: a PC can be open only once
+    let mut _lock = None;
     #[cfg(feature = "gui")]
     if !args.headless && args.config.is_none() {
-        match pick_pc(args.setup) {
-            Some(dir) => base = dir,
+        match pick_pc(&args) {
+            Some((dir, l)) => {
+                base = dir;
+                _lock = Some(l);
+            }
             None => return,
         }
     }
     let cfg_path = args.config.clone().unwrap_or_else(|| base.join("pc5x86.toml"));
     let base = cfg_path.parent().map(|p| p.to_path_buf()).unwrap_or(base);
+    if !args.headless && args.config.is_some() {
+        _lock = profile::lock(&base);
+        if _lock.is_none() {
+            eprintln!("pc5x86: this PC is already open: {}", base.display());
+            std::process::exit(1);
+        }
+    }
     let mut cfg = if args.headless && args.config.is_none() { Config::default() } else { Config::load_or_create(&cfg_path) };
     if let Some(p) = &args.floppy_a {
         cfg.floppy_a = p.to_string_lossy().to_string();
@@ -465,27 +481,81 @@ fn real_time(m: Machine, seconds: u64) -> Machine {
     std::mem::take(&mut *runner.machine())
 }
 
-/// The folder of the PC to start: the last one used, or a new one made with
-/// the set-up window. None when the user does not want to start a PC.
+/// The PC to switch on, reserved for this process. The user chooses it in the
+/// start window, unless the command line or `PC5X86_HOME` names it. None
+/// when the user does not want to start a PC, or when it goes on in another
+/// process.
 #[cfg(feature = "gui")]
-fn pick_pc(setup: bool) -> Option<std::path::PathBuf> {
-    let registered = std::fs::read_to_string(pc5x86::profile::registry_path()).is_ok();
-    let current = pc5x86::profile::current();
-    if std::env::var_os("PC5X86_HOME").is_some() {
-        return current;
+fn pick_pc(args: &Args) -> Option<(PathBuf, profile::PcLock)> {
+    if args.pc.is_some()
+        && let Some(exe) = machine_app()
+        && std::process::Command::new(exe).args(std::env::args_os().skip(1)).spawn().is_ok()
+    {
+        return None;
     }
-    match current {
-        // a PC from before PCs had names: offer to name it once
-        Some(dir) if !registered && !setup => match pc5x86::wizard::run(Some(dir.clone())) {
-            Some(o) => o.start.then_some(o.dir),
+    let named = match (&args.pc, std::env::var_os("PC5X86_HOME")) {
+        (Some(what), _) => match profile::find(what) {
+            Some(dir) => Some(dir),
             None => {
-                let _ = pc5x86::profile::set_current(&dir);
-                Some(dir)
+                eprintln!("pc5x86: there is no PC \"{what}\"");
+                std::process::exit(1);
             }
         },
-        Some(dir) if !setup => Some(dir),
-        _ => pc5x86::wizard::run(None).and_then(|o| o.start.then_some(o.dir)),
+        (None, Some(d)) => {
+            let d = PathBuf::from(d);
+            let _ = std::fs::create_dir_all(&d);
+            Some(d)
+        }
+        _ => None,
+    };
+    if let Some(dir) = named {
+        let Some(l) = profile::lock(&dir) else {
+            rfd::MessageDialog::new().set_title("PC-5x86").set_description(format!("This PC is already open:\n{}", dir.display())).show();
+            return None;
+        };
+        if args.pc.is_some() {
+            let _ = profile::set_current(&dir);
+        }
+        return Some((dir, l));
     }
+    // a PC from before PCs had names: offer to name it once
+    let registered = std::fs::read_to_string(profile::registry_path()).is_ok();
+    let mut rename = profile::current().filter(|_| !registered && !args.setup);
+    let mut new = args.setup;
+    let mut note = None;
+    loop {
+        let dir = wizard::run(new, rename.take(), note.take())?;
+        new = false;
+        // another copy of the program may have been faster
+        let Some(l) = profile::lock(&dir) else {
+            note = Some("That PC has just been opened.".to_string());
+            continue;
+        };
+        let _ = profile::set_current(&dir);
+        if let Some(exe) = machine_app() {
+            drop(l);
+            let rest = std::env::args_os().skip(1).filter(|a| a != "--new-pc");
+            match std::process::Command::new(&exe).args(rest).arg("--pc").arg(&dir).spawn() {
+                Ok(_) => return None,
+                Err(e) => eprintln!("pc5x86: {}: {e}", exe.display()),
+            }
+            return profile::lock(&dir).map(|l| (dir, l));
+        }
+        return Some((dir, l));
+    }
+}
+
+/// macOS brings a running app to the front instead of starting it a second
+/// time. The app itself therefore only shows the start window; the PC runs
+/// in a second app inside it, so that the first can be opened again.
+#[cfg(feature = "gui")]
+fn machine_app() -> Option<PathBuf> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let exe = std::env::current_exe().ok()?;
+    let p = exe.parent()?.parent()?.join("Helpers/PC-5x86 Machine.app/Contents/MacOS/pc5x86");
+    p.is_file().then_some(p)
 }
 
 /// Scan codes for a named key in `--type` text, with optional
