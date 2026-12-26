@@ -125,33 +125,43 @@ quick POST on or off, and load the defaults. **F10** saves and restarts,
 
 ## Where everything is
 
-On first start a small set-up window asks for a name for your PC and its
-memory. The PC gets its own folder with that name in your home folder,
-for example:
+When you start PC-5x86, a window lists your PCs. Choose one and press
+**Enter** (or double-click it) to open it, or choose **New PC** to make
+another. The first time there is nothing to open yet, so you start with a
+new PC.
+
+A new PC needs a name and an amount of memory. It gets its own folder with
+that name in your home folder, with its own hard disk and settings, for
+example:
 
 * Windows: `C:\Users\<you>\Retro 486`
 * macOS: `/Users/<you>/Retro 486`
 * Linux: `/home/<you>/Retro 486`
 
-The name also appears in the window title. When the folder is ready, the
-set-up window asks whether to switch the PC on. From then on PC-5x86 starts
-that PC directly. **Set up another PC...** in the F12 menu makes another
-one (each with its own hard disk and settings) and starts it; the last PC
-set up is the one that starts next time.
+The name also appears in the window title.
+
+You can have several PCs open at the same time: start PC-5x86 again, or
+choose **Open or set up another PC...** in the F12 menu. A PC that is
+already open is marked in the list and cannot be opened a second time.
+
+The list shows every folder in your home folder that contains a
+`pc5x86.toml`. A PC you do not want any more disappears from the list when
+you delete or move its folder.
 
 If you used PC-5x86 before this version, your existing `PC5x86` folder is
-kept: the set-up window then only asks for a name and renames the folder
-(press Esc to keep it as it is).
+kept: the window then first asks for a name and renames the folder (press
+Esc to keep it as it is).
 
 The PC's folder contains:
 
 * `pc5x86.toml`: the settings (see below).
 * `hdd-c.img`: hard disk C: (512 MB). Created empty.
 * `cmos.bin`: the BIOS Setup settings.
+* `pc5x86.lock`: an empty file that shows whether the PC is open.
 * `HOST`: this folder is hard disk **D:** in DOS.
 * `floppies` and `cdroms`: the default folders for diskette and CD images.
 
-Which PC starts is remembered in `current-pc.txt` in
+The PC used last is remembered in `current-pc.txt` in
 `~/Library/Application Support/PC-5x86` (macOS), `%APPDATA%\PC-5x86`
 (Windows) or `~/.config/pc5x86` (Linux). To use a different folder for one
 start, set the environment variable `PC5X86_HOME`.
@@ -354,6 +364,7 @@ pc5x86 --boot a|c|cd            boot only from this drive
 pc5x86 --config file.toml       a different settings file
 pc5x86 --memory 16              16 MB of memory for this start
 pc5x86 --new-pc                 set up another PC
+pc5x86 --pc "Retro 486"         open this PC without asking
 pc5x86 --help                   all options
 ```
 

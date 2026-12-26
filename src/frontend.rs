@@ -5,6 +5,7 @@
 use crate::config::Config;
 use crate::dev::vga::Frame;
 use crate::machine::Machine;
+use crate::profile;
 use crate::runner::Runner;
 use crate::sfx::Sfx;
 use minifb::{CursorStyle, Key, KeyRepeat, MouseButton, MouseMode, Scale, ScaleMode, Window, WindowOptions};
@@ -846,7 +847,7 @@ impl Ui {
             Action::CtrlAltDel => "Ctrl+Alt+Del (warm boot)".into(),
             Action::Reset => "Reset button (cold boot)".into(),
             Action::Power => format!("Power button                    {}", on_off(self.powered)),
-            Action::NewPc => "Set up another PC... (quits this one)".into(),
+            Action::NewPc => "Open or set up another PC...".into(),
             Action::Quit => "Quit".into(),
         }
     }
@@ -940,11 +941,14 @@ impl Ui {
             }
             Action::Power => self.toggle_power(m),
             Action::NewPc => {
-                // the new PC starts in a new process once this one has quit
-                match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--new-pc").spawn()) {
-                    Ok(_) => self.quit = true,
-                    Err(e) => self.message(format!("Cannot start the set-up: {e}")),
+                // the other PC runs in its own process, next to this one
+                match profile::program().and_then(|exe| std::process::Command::new(exe).env_remove("PC5X86_HOME").spawn()) {
+                    Ok(mut child) => {
+                        std::thread::spawn(move || child.wait());
+                    }
+                    Err(e) => self.message(format!("Cannot open another PC: {e}")),
                 }
+                self.menu_open = false;
             }
             Action::Quit => self.quit = true,
         }

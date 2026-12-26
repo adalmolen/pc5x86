@@ -1,11 +1,12 @@
-//! First start: give the PC a name, choose its memory and create its folder
-//! (`~/<name>`), then ask whether to switch it on.
+//! The start window: choose one of the existing PCs, or make a new one by
+//! giving it a name and memory. Its folder (`~/<name>`) is then created.
 
 use crate::config::Config;
 use crate::profile;
 use minifb::{Key, MouseButton, MouseMode, Window, WindowOptions};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 const W: usize = 960;
 const H: usize = 600;
@@ -20,10 +21,14 @@ const ERR: u32 = 0x00_FF_80_70;
 
 static FONT16: &[u8; 4096] = include_bytes!("../assets/font8x16.bin");
 
-/// What the user chose.
-pub struct Outcome {
-    pub dir: PathBuf,
-    pub start: bool,
+/// How the page for a new PC ended.
+enum Made {
+    /// switch this PC on
+    Start(PathBuf),
+    /// the PC was made but stays off, or the user went back
+    Back,
+    /// the window was closed
+    Closed,
 }
 
 /// Typed characters and pressed keys, collected by the window callback so
@@ -87,6 +92,8 @@ fn cp437(c: char) -> u8 {
         ' '..='~' => c as u8,
         '◄' => 0x11,
         '►' => 0x10,
+        '▲' => 0x1E,
+        '▼' => 0x1F,
         '·' => 0xFA,
         '█' => 0xDB,
         'é' => 0x82,
@@ -111,21 +118,204 @@ enum Focus {
     Create,
 }
 
-/// Run the set-up window. `existing` is a PC folder from before PCs had
-/// names: then the dialog names that PC (renaming its folder) instead of
-/// creating a new one. Returns None when the user closes the window.
-pub fn run(existing: Option<PathBuf>) -> Option<Outcome> {
-    let mut win = match Window::new("PC-5x86 · Set up your PC", W, H, WindowOptions::default()) {
-        Ok(w) => w,
-        Err(e) => {
-            eprintln!("pc5x86: cannot open window: {e}");
-            return None;
-        }
-    };
-    win.set_target_fps(30);
-    let typed = Arc::new(Mutex::new(Input::default()));
-    win.set_input_callback(Box::new(Chars(typed.clone())));
+/// The window and its input, shared by the pages.
+struct Dialog {
+    win: Window,
+    typed: Arc<Mutex<Input>>,
+    was_down: bool,
+}
 
+impl Dialog {
+    fn open() -> Option<Dialog> {
+        let mut win = match Window::new("PC-5x86", W, H, WindowOptions::default()) {
+            Ok(w) => w,
+            Err(e) => {
+                eprintln!("pc5x86: cannot open window: {e}");
+                return None;
+            }
+        };
+        win.set_target_fps(30);
+        let typed = Arc::new(Mutex::new(Input::default()));
+        win.set_input_callback(Box::new(Chars(typed.clone())));
+        Some(Dialog { win, typed, was_down: false })
+    }
+
+    fn input(&mut self) -> Input {
+        std::mem::take(&mut *self.typed.lock().unwrap())
+    }
+
+    /// Character cell (column, row) of a new mouse click.
+    fn click(&mut self) -> Option<(usize, usize)> {
+        let down = self.win.get_mouse_down(MouseButton::Left);
+        let new = down && !self.was_down;
+        self.was_down = down;
+        if new { self.win.get_mouse_pos(MouseMode::Discard).map(|(x, y)| (x as usize / 16, y as usize / 32)) } else { None }
+    }
+}
+
+/// Let the user choose a PC to switch on. `new` starts with the page for a
+/// new PC, `rename` is a PC folder from before PCs had names, which gets one
+/// first, and `note` is a message to show. Returns None when the user quits.
+pub fn run(new: bool, rename: Option<PathBuf>, note: Option<String>) -> Option<PathBuf> {
+    let mut d = Dialog::open()?;
+    let mut note = note;
+    if let Some(old) = rename {
+        match new_pc(&mut d, Some(old.clone()), true) {
+            Made::Start(dir) => return Some(dir),
+            Made::Back => {}
+            Made::Closed => return None,
+        }
+        if old.join(profile::SETTINGS).is_file() {
+            let _ = profile::set_current(&old); // keeps its name
+        }
+    }
+    let mut new = new;
+    loop {
+        let have = !profile::list().is_empty();
+        if new || !have {
+            new = false;
+            match new_pc(&mut d, None, have) {
+                Made::Start(dir) => return Some(dir),
+                Made::Back if have || !profile::list().is_empty() => {}
+                _ => return None,
+            }
+            continue;
+        }
+        match choose(&mut d, note.take()) {
+            Chosen::Open(dir) => return Some(dir),
+            Chosen::New => new = true,
+            Chosen::Quit => return None,
+        }
+    }
+}
+
+enum Chosen {
+    Open(PathBuf),
+    New,
+    Quit,
+}
+
+/// Rows of the list of PCs on the screen.
+const LIST_TOP: usize = 4;
+const LIST_ROWS: usize = 8;
+
+fn choose(d: &mut Dialog, note: Option<String>) -> Chosen {
+    d.win.set_title("PC-5x86 · Choose a PC");
+    let mut pcs = profile::list();
+    let last = profile::current();
+    let is_last = |p: &profile::Pc| last.as_ref().is_some_and(|l| profile::same_folder(l, &p.dir));
+    let mut sel = pcs.iter().position(|p| is_last(p) && !p.open).or_else(|| pcs.iter().position(|p| !p.open)).unwrap_or(0);
+    let mut top = 0usize;
+    let mut note = note;
+    let mut looked = Instant::now();
+    let mut clicked: Option<(usize, Instant)> = None;
+    let mut sc = Screen { px: vec![BG; W * H] };
+    while d.win.is_open() {
+        // PCs are opened and closed by other copies of the program
+        if looked.elapsed() > Duration::from_secs(1) {
+            let dir = pcs.get(sel).map(|p| p.dir.clone());
+            pcs = profile::list();
+            looked = Instant::now();
+            sel = pcs.iter().position(|p| Some(&p.dir) == dir.as_ref()).unwrap_or(sel.min(pcs.len().saturating_sub(1)));
+        }
+        if pcs.is_empty() {
+            return Chosen::New;
+        }
+        let mut open = false;
+        let was = sel;
+        for k in d.input().keys {
+            match k {
+                Key::Escape => return Chosen::Quit,
+                Key::N => return Chosen::New,
+                Key::Up => sel = sel.saturating_sub(1),
+                Key::Down => sel = (sel + 1).min(pcs.len() - 1),
+                Key::Home => sel = 0,
+                Key::End => sel = pcs.len() - 1,
+                Key::PageUp => sel = sel.saturating_sub(LIST_ROWS),
+                Key::PageDown => sel = (sel + LIST_ROWS).min(pcs.len() - 1),
+                Key::Enter | Key::NumPadEnter => open = true,
+                _ => {}
+            }
+        }
+        if let Some((_, dy)) = d.win.get_scroll_wheel() {
+            sel = if dy > 0.0 { sel.saturating_sub(1) } else if dy < 0.0 { (sel + 1).min(pcs.len() - 1) } else { sel };
+        }
+        if let Some((c, r)) = d.click() {
+            if (LIST_TOP..LIST_TOP + LIST_ROWS).contains(&r) {
+                let i = top + r - LIST_TOP;
+                if i < pcs.len() {
+                    sel = i;
+                    open = clicked.is_some_and(|(j, t)| j == i && t.elapsed() < Duration::from_millis(500));
+                    clicked = Some((i, Instant::now()));
+                }
+            } else if r == 15 {
+                if (6..22).contains(&c) {
+                    open = true;
+                } else if (28..44).contains(&c) {
+                    return Chosen::New;
+                }
+            }
+        }
+        if sel != was {
+            note = None;
+        }
+        top = top.min(sel).max((sel + 1).saturating_sub(LIST_ROWS));
+        if open {
+            pcs[sel].open = profile::is_open(&pcs[sel].dir);
+            if pcs[sel].open {
+                note = Some(format!("\"{}\" is already open.", pcs[sel].name));
+            } else {
+                return Chosen::Open(pcs[sel].dir.clone());
+            }
+        }
+
+        sc.px.fill(BG);
+        sc.fill(0, 0, W, 64, 0x00_10_18_40);
+        sc.text(2, 0, "PC-5x86 · Choose a PC", HI);
+        sc.text(2, 2, "Open one of your PCs, or make a new one.", FG);
+        sc.fill(2 * 16 - 8, LIST_TOP * 32 - 6, 56 * 16 + 16, LIST_ROWS * 32 + 12, FIELD);
+        for (row, p) in pcs.iter().enumerate().skip(top).take(LIST_ROWS) {
+            let y = LIST_TOP + row - top;
+            if row == sel {
+                sc.fill(2 * 16 - 8, y * 32, 56 * 16 + 16, 32, 0x00_2A_3A_70);
+            }
+            let c = if p.open { DIM } else if row == sel { HI } else { FG };
+            sc.text(3, y, &short_name(&p.name, 30), c);
+            sc.text(35, y, &format!("{:>2} MB", p.memory_mb), DIM);
+            if p.open {
+                sc.text(43, y, "already open", ERR);
+            } else if is_last(p) {
+                sc.text(43, y, "used last", DIM);
+            }
+        }
+        if top > 0 {
+            sc.text(57, LIST_TOP, "▲", HI);
+        }
+        if top + LIST_ROWS < pcs.len() {
+            sc.text(57, LIST_TOP + LIST_ROWS - 1, "▼", HI);
+        }
+        match &note {
+            Some(n) => sc.text(2, 13, &short_name(n, 56), ERR),
+            None => sc.text(2, 13, &short_path(&pcs[sel].dir, 56), DIM),
+        }
+        let can = !pcs[sel].open;
+        sc.fill(6 * 16, 15 * 32 - 4, 16 * 16, 40, if can { 0x00_2E_7D_32 } else { 0x00_30_38_50 });
+        sc.text(12, 15, "Open", if can { FG } else { DIM });
+        sc.fill(28 * 16, 15 * 32 - 4, 16 * 16, 40, 0x00_2A_3A_70);
+        sc.text(33, 15, "New PC", FG);
+        sc.text(2, 17, "Up/Down = choose   Enter = open   N = new PC   Esc = quit", DIM);
+        if d.win.update_with_buffer(&sc.px, W, H).is_err() {
+            return Chosen::Quit;
+        }
+    }
+    Chosen::Quit
+}
+
+/// The page for a new PC. `existing` is a PC folder from before PCs had
+/// names: then the page names that PC (renaming its folder) instead.
+/// `back`: Esc goes back to the list of PCs.
+fn new_pc(d: &mut Dialog, existing: Option<PathBuf>, back: bool) -> Made {
+    d.win.set_title(if existing.is_some() { "PC-5x86 · Name your PC" } else { "PC-5x86 · Set up a new PC" });
     let mut cfg = match &existing {
         Some(d) => Config::load_or_create(&d.join(profile::SETTINGS)),
         None => Config::default(),
@@ -139,18 +329,12 @@ pub fn run(existing: Option<PathBuf>) -> Option<Outcome> {
     let mut error: Option<String> = None;
     let mut done: Option<PathBuf> = None;
     let mut sc = Screen { px: vec![BG; W * H] };
-    let mut was_down = false;
     let mut blink = 0u32;
 
-    while win.is_open() {
+    while d.win.is_open() {
         blink = blink.wrapping_add(1);
-        let Input { chars, keys } = std::mem::take(&mut *typed.lock().unwrap());
-        let click = {
-            let down = win.get_mouse_down(MouseButton::Left);
-            let c = down && !was_down;
-            was_down = down;
-            if c { win.get_mouse_pos(MouseMode::Discard).map(|(x, y)| (x as usize / 16, y as usize / 32)) } else { None }
-        };
+        let Input { chars, keys } = d.input();
+        let click = d.click();
         let mut start: Option<bool> = None;
 
         if let Some(dir) = &done {
@@ -172,13 +356,13 @@ pub fn run(existing: Option<PathBuf>) -> Option<Outcome> {
                 }
             }
             if let Some(s) = start {
-                return Some(Outcome { dir: dir.clone(), start: s });
+                return if s { Made::Start(dir.clone()) } else { Made::Back };
             }
         } else {
             let mut submit = false;
             for k in &keys {
                 match k {
-                    Key::Escape => return None,
+                    Key::Escape => return Made::Back,
                     Key::Tab | Key::Down => {
                         focus = match focus {
                             Focus::Name => Focus::Memory,
@@ -248,7 +432,7 @@ pub fn run(existing: Option<PathBuf>) -> Option<Outcome> {
         // draw
         sc.px.fill(BG);
         sc.fill(0, 0, W, 64, 0x00_10_18_40);
-        sc.text(2, 0, if existing.is_some() { "PC-5x86 · Name your PC" } else { "PC-5x86 · Set up your PC" }, HI);
+        sc.text(2, 0, if existing.is_some() { "PC-5x86 · Name your PC" } else { "PC-5x86 · Set up a new PC" }, HI);
         if let Some(dir) = &done {
             let n = cfg.name.clone();
             sc.text(2, 3, &format!("\"{n}\" is ready."), FG);
@@ -264,7 +448,7 @@ pub fn run(existing: Option<PathBuf>) -> Option<Outcome> {
             sc.text(24, 15, "Not now", FG);
             sc.text(2, 17, "Enter = start    Esc = not now", DIM);
         } else {
-            sc.text(2, 2, if existing.is_some() { "Give this PC a name. Its folder gets that name." } else { "Welcome! Give your new PC a name and memory." }, FG);
+            sc.text(2, 2, if existing.is_some() { "Give this PC a name. Its folder gets that name." } else if back { "Give your new PC a name and memory." } else { "Welcome! Give your new PC a name and memory." }, FG);
             sc.text(2, 4, "Name", if focus == Focus::Name { HI } else { DIM });
             sc.fill(10 * 16, 4 * 32 - 2, 27 * 16, 36, FIELD);
             let cursor = if focus == Focus::Name && blink / 15 % 2 == 0 { "█" } else { "" };
@@ -283,13 +467,14 @@ pub fn run(existing: Option<PathBuf>) -> Option<Outcome> {
             let label = if existing.is_some() { "Save name" } else { "Create PC" };
             sc.fill(20 * 16, 15 * 32 - 4, 20 * 16, 40, if focus == Focus::Create { 0x00_2E_7D_32 } else { 0x00_2A_3A_70 });
             sc.text(25, 15, label, FG);
-            sc.text(2, 17, "Tab = next field   ◄ ► = memory   Enter = OK   Esc = quit", DIM);
+            let esc = if back { "back" } else { "quit" };
+            sc.text(2, 17, &format!("Tab = next field   ◄ ► = memory   Enter = OK   Esc = {esc}"), DIM);
         }
-        if win.update_with_buffer(&sc.px, W, H).is_err() {
-            return None;
+        if d.win.update_with_buffer(&sc.px, W, H).is_err() {
+            return Made::Closed;
         }
     }
-    None
+    Made::Closed
 }
 
 fn short_name(s: &str, n: usize) -> String {
@@ -300,6 +485,9 @@ fn short_name(s: &str, n: usize) -> String {
 /// settings that pointed inside the old folder.
 fn rename_pc(old: &std::path::Path, new: &std::path::Path, cfg: &mut Config) -> Result<(), String> {
     let same = old.canonicalize().ok() == new.canonicalize().ok() && new.exists();
+    if profile::is_open(old) {
+        return Err("this PC is open".into());
+    }
     if !same {
         if new.exists() {
             return Err(format!("{} already exists", new.display()));
